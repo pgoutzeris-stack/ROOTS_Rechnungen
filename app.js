@@ -1694,7 +1694,7 @@
         <label class="field"><span class="flabel"><i class="fa-solid fa-paperclip"></i> Anhang</span><div class="fn-field"><input id="mail-file" class="mono" value="${esc(baseName)}"><span class="fn-ext">.pdf</span></div></label>
         <p class="cell-sub">${mySignatureData()?.name ? `Signatur: ${esc(mySignatureData().name)} · ` : "Ohne Signatur · "}Adressen werden gespeichert · <button type="button" class="link-btn nav-tab" data-view="settings" data-scroll="mail-settings">Einstellungen</button> · <button type="button" class="link-btn nav-tab" data-view="customers">Kunden</button></p>
       </div>`,
-      actions: [{ label: "Abbrechen", value: null }, { label: "Outlook im Browser", value: "web" }, { label: "E-Mail herunterladen", value: "app", primary: true }],
+      actions: [{ label: "Abbrechen", value: null }, { label: "E-Mail herunterladen", value: "app" }, { label: "An Outlook übergeben", value: "addin", primary: true }],
     });
     wireQuarter("mail-file", makeName, (n) => {
       // Dateiname steht auch in Betreff und Text: dort mitziehen.
@@ -1715,6 +1715,7 @@
     fileName = chosen;
 
     if (act === "web") return openOutlookWeb(mail, pdf, fileName);
+    if (act === "addin") return handToOutlook(id, { ...mail, to: tos.join(", ") }, fileName);
     const sig = signature(mail.from || state.user?.email);
     const logo = sig ? await signatureLogo() : null;
     const eml = new TextEncoder().encode(buildEml({ ...mail, to: tos.join(", "), pdf, fileName, sig, logo }));
@@ -1756,6 +1757,27 @@
   }
 
 
+
+  /** Entwurf fuer das Outlook-Add-in „ROOTS Rechnung“ ablegen (rg_mail_drafts).
+   *  Das Add-in fuellt im neuen Mailfenster An, Betreff, Text mit Signatur und PDF. */
+  async function handToOutlook(id, mail, fileName) {
+    const sig = signature(mail.from || state.user?.email);
+    const html = `<html><head><meta charset="utf-8"></head><body>${mailHtml(mail.body)}${sig ? sig.html(SIG_LOGO_URL) : ""}</body></html>`;
+    setBusy(true, "Wird an Outlook übergeben");
+    try {
+      await api("mail_draft_put", { invoice_id: id, to: mail.to, subject: mail.subject, html, file_name: fileName });
+    } catch (e) {
+      setBusy(false);
+      return toast(e.message, "err");
+    }
+    setBusy(false);
+    await showDialog({
+      icon: "fa-envelope",
+      title: "Bereit in Outlook",
+      html: `<p>Neue E-Mail öffnen und <b>ROOTS Rechnung</b> klicken.</p><p class="cell-sub">Gültig 3 Tage</p>`,
+      actions: [{ label: "OK", value: true, primary: true }],
+    });
+  }
 
   async function openOutlookWeb(mail, pdf, fileName) {
     const go = await showDialog({
