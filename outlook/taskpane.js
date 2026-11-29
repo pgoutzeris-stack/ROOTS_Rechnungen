@@ -19,12 +19,17 @@
     auth: { persistSession: !!storage, autoRefreshToken: true, detectSessionInUrl: false, storage, storageKey: "roots-rg-outlook" },
   });
 
-  const st = { ctx: null, invoices: [], drafts: [], inserted: new Set(), busy: false };
+  const st = { ctx: null, invoices: [], drafts: [], inserted: new Set(), busyKey: null, animate: true };
+  $("year").textContent = String(new Date().getFullYear());
 
-  function status(text, tone = "") {
-    const el = $("status");
-    el.textContent = text || "";
-    el.className = "status" + (tone ? " " + tone : "");
+  /* ------------------------------------------------------------ Toasts --- */
+  function toast(text, tone = "") {
+    const icon = tone === "ok" ? "fa-circle-check" : tone === "err" ? "fa-circle-exclamation" : "fa-circle-info";
+    const el = document.createElement("div");
+    el.className = "toast" + (tone ? " " + tone : "");
+    el.innerHTML = `<i class="fa-solid ${icon}"></i><span>${esc(text)}</span>`;
+    $("toasts").appendChild(el);
+    setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, tone === "err" ? 6000 : 3500);
   }
 
   /** Office-Callback-API als Promise. */
@@ -57,12 +62,23 @@
     return c?.data?.display_name || name || "";
   };
 
-  function showLogin() {
+  /* ----------------------------------------------------------- Ansichten --- */
+  function showLogin(err = "") {
     $("app").hidden = true;
+    $("reload").hidden = true;
+    $("foot-actions").hidden = true;
     $("login").hidden = false;
+    $("login-err").hidden = !err;
+    $("login-err").innerHTML = err ? `<i class="fa-solid fa-circle-exclamation"></i>${esc(err)}` : "";
     const user = Office.context?.mailbox?.userProfile?.emailAddress;
     if (user && !$("email").value) $("email").value = user;
     ($("email").value ? $("password") : $("email")).focus();
+  }
+
+  function skeleton() {
+    $("drafts-wrap").hidden = true;
+    $("inv-count").textContent = "";
+    $("invoices").innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
   }
 
   async function load({ auto = false } = {}) {
@@ -70,8 +86,11 @@
     if (!session) return showLogin();
     $("login").hidden = true;
     $("app").hidden = false;
+    $("reload").hidden = false;
+    $("foot-actions").hidden = false;
     $("who").textContent = session.user.email;
-    status("Wird geladen");
+    $("reload").classList.add("spin");
+    if (!st.ctx) skeleton();
     try {
       const [settings, customers, invoices, drafts] = await Promise.all([
         sb.from("rg_settings").select("seller").eq("id", 1).maybeSingle().then(unwrap),
@@ -82,45 +101,61 @@
       st.invoices = invoices || [];
       st.drafts = drafts || [];
       st.ctx = { settings: settings || {}, customers: customers || [], invoices: st.invoices, userEmail: session.user.email };
-      status("");
     } catch (e) {
       if (/JWT|token/i.test(e.message)) { await sb.auth.signOut(); return showLogin(); }
-      return status(e.message, "err");
+      $("invoices").innerHTML = `<div class="empty"><i class="fa-solid fa-triangle-exclamation"></i>${esc(e.message)}</div>`;
+      return;
+    } finally {
+      $("reload").classList.remove("spin");
     }
+    st.animate = true;
     render();
     const now = Date.now();
     const fresh = st.drafts.filter((d) => !d.used_at && now - new Date(d.created_at).getTime() < FRESH_MS);
     if (auto && fresh.length === 1) insertDraft(fresh[0].id);
   }
 
+  // Gestaffeltes Einblenden nur beim Laden, nicht bei jedem Tastendruck in der Suche.
+  const delay = (i) => (st.animate ? ` style="animation-delay:${Math.min(i, 12) * 40}ms"` : ' style="animation-duration:0s"');
+
   function render() {
     const now = Date.now();
     const openDrafts = st.drafts.filter((d) => !d.used_at || st.inserted.has("d:" + d.id));
     $("drafts-wrap").hidden = !openDrafts.length;
-    $("drafts").innerHTML = openDrafts.map((d) => {
-      const done = st.inserted.has("d:" + d.id);
+    $("drafts-count").textContent = openDrafts.length || "";
+    $("drafts").innerHTML = openDrafts.map((d, i) => {
+      const key = "d:" + d.id, done = st.inserted.has(key), busy = st.busyKey === key;
       const fresh = now - new Date(d.created_at).getTime() < FRESH_MS;
-      return `<button type="button" class="item${fresh && !done ? " fresh" : ""}" data-draft="${esc(d.id)}"${done ? " disabled" : ""}>
-        <div class="subject">${esc(d.subject)}</div>
-        <div class="meta">An ${esc(d.to_addr)}</div>
-        <div class="meta">${done ? '<span class="done">Eingefügt</span>' : esc(timeLabel(d.created_at))}</div>
+      return `<button type="button" class="item${fresh && !done ? " fresh" : ""}${done ? " is-done" : ""}${busy ? " is-busy" : ""}" data-draft="${esc(d.id)}"${done || st.busyKey ? " disabled" : ""}${delay(i)}>
+        <span class="ic"><i class="fa-solid ${done ? "fa-check" : busy ? "fa-circle-notch" : "fa-paper-plane"}"></i></span>
+        <span>
+          <span class="row"><span class="num">${esc(d.subject)}</span></span>
+          <span class="meta"><span><i class="fa-regular fa-envelope"></i>${esc(d.to_addr)}</span></span>
+          <span class="meta">${done ? '<span class="tag tag-ok"><i class="fa-solid fa-check"></i>Eingefügt</span>' : `<span><i class="fa-regular fa-clock"></i>${esc(timeLabel(d.created_at))}</span>`}</span>
+        </span>
       </button>`;
     }).join("");
 
     const q = $("search").value.trim().toLowerCase();
     const rows = st.invoices.filter((r) => !q || [r.number, r.customer_name, custLabel(r.customer_name), r.project].some((v) => String(v || "").toLowerCase().includes(q)));
+    $("inv-count").textContent = q ? `${rows.length} von ${st.invoices.length}` : st.invoices.length || "";
     $("invoices").innerHTML = rows.length
-      ? rows.map((r) => {
-        const done = st.inserted.has("i:" + r.id);
-        return `<button type="button" class="item" data-inv="${esc(r.id)}"${done ? " disabled" : ""}>
-          <div class="row"><span class="num">${esc(r.number)}${r.doc_type === "storno" ? " · Storno" : ""}</span><span class="amt">${esc(fmtEur(r.gross_cents))}</span></div>
-          <div>${esc(custLabel(r.customer_name))}${r.project ? " · " + esc(r.project) : ""}</div>
-          <div class="meta">${done ? '<span class="done">Eingefügt</span>' : esc(fmtDate(r.issue_date))}</div>
+      ? rows.map((r, i) => {
+        const key = "i:" + r.id, done = st.inserted.has(key), busy = st.busyKey === key;
+        return `<button type="button" class="item${done ? " is-done" : ""}${busy ? " is-busy" : ""}" data-inv="${esc(r.id)}"${done || st.busyKey ? " disabled" : ""}${delay(i)}>
+          <span class="ic"><i class="fa-solid ${done ? "fa-check" : busy ? "fa-circle-notch" : "fa-file-invoice"}"></i></span>
+          <span>
+            <span class="row"><span class="num">${esc(r.number)}</span><span class="amt">${esc(fmtEur(r.gross_cents))}</span></span>
+            <span class="cust">${esc(custLabel(r.customer_name))}${r.project ? " · " + esc(r.project) : ""}</span>
+            <span class="meta"><span><i class="fa-regular fa-calendar"></i>${esc(fmtDate(r.issue_date))}</span>${r.doc_type === "storno" ? '<span class="tag tag-bad">Storno</span>' : ""}${done ? '<span class="tag tag-ok"><i class="fa-solid fa-check"></i>Eingefügt</span>' : ""}</span>
+          </span>
         </button>`;
       }).join("")
-      : `<p class="empty">${q ? "Keine Treffer" : "Keine endgültigen Rechnungen"}</p>`;
+      : `<div class="empty"><i class="fa-solid ${q ? "fa-magnifying-glass" : "fa-inbox"}"></i>${q ? "Keine Treffer" : "Keine endgültigen Rechnungen"}</div>`;
+    st.animate = false;
   }
 
+  /* ------------------------------------------------------------ Einfügen --- */
   async function blobToBase64(blob) {
     const buf = new Uint8Array(await blob.arrayBuffer());
     let bin = "";
@@ -136,7 +171,6 @@
     const inv = unwrap(await sb.from("rg_invoices").select("pdf_base64,status").eq("id", mail.invoiceId).single());
     if (!inv?.pdf_base64 || inv.status === "draft") throw new Error("Zu dieser Rechnung gibt es kein endgültiges PDF");
 
-    status("Mail wird gefüllt");
     const to = String(mail.to || "").split(/[;,]\s*/).map((s) => s.trim()).filter(Boolean);
     if (to.length) await call(item.to.setAsync.bind(item.to), to);
     await call(item.subject.setAsync.bind(item.subject), mail.subject);
@@ -158,18 +192,17 @@
   }
 
   async function run(key, task) {
-    if (st.busy || st.inserted.has(key)) return;
-    st.busy = true;
-    document.querySelectorAll(".item").forEach((b) => (b.disabled = true));
+    if (st.busyKey || st.inserted.has(key)) return;
+    st.busyKey = key;
+    render();
     try {
-      status("Rechnung wird geladen");
       const { fileName, hasTo } = await task();
       st.inserted.add(key);
-      status(hasTo ? `${fileName} angehängt` : `${fileName} angehängt · Empfänger fehlt`, hasTo ? "ok" : "err");
+      toast(hasTo ? `${fileName} angehängt` : `${fileName} angehängt · Empfänger fehlt`, hasTo ? "ok" : "err");
     } catch (e) {
-      status(e.message || String(e), "err");
+      toast(e.message || String(e), "err");
     } finally {
-      st.busy = false;
+      st.busyKey = null;
       render();
     }
   }
@@ -197,29 +230,19 @@
     });
   }
 
+  /* ------------------------------------------------------------ Ereignisse --- */
   $("login").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const btn = ev.submitter || $("login").querySelector("button");
+    const btn = $("login").querySelector("button[type=submit]");
     btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>Anmelden';
     const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
     btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i>Anmelden';
     $("password").value = "";
-    if (error) {
-      $("app").hidden = true;
-      return alertLogin(/invalid/i.test(error.message) ? "E-Mail oder Passwort falsch" : error.message);
-    }
+    if (error) return showLogin(/invalid/i.test(error.message) ? "E-Mail oder Passwort falsch" : error.message);
     load({ auto: true });
   });
-  function alertLogin(text) {
-    let el = $("login-err");
-    if (!el) {
-      el = document.createElement("p");
-      el.id = "login-err";
-      el.className = "status err";
-      $("login").appendChild(el);
-    }
-    el.textContent = text;
-  }
   $("drafts").addEventListener("click", (ev) => {
     const id = ev.target.closest("[data-draft]")?.dataset.draft;
     if (id) insertDraft(id);
@@ -230,7 +253,7 @@
   });
   $("search").addEventListener("input", render);
   $("reload").addEventListener("click", () => load());
-  $("logout").addEventListener("click", async () => { await sb.auth.signOut(); status(""); showLogin(); });
+  $("logout").addEventListener("click", async () => { await sb.auth.signOut(); st.ctx = null; showLogin(); });
 
-  Office.onReady(() => load({ auto: true }).catch((e) => status(e.message, "err")));
+  Office.onReady(() => load({ auto: true }).catch((e) => toast(e.message, "err")));
 })();
