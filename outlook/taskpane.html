@@ -13,6 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Circular Std'
 main{padding:16px}
 h1{font-size:16px;margin:0 0 14px;display:flex;align-items:center;gap:8px}
 h1 img{width:22px;height:22px}
+h2{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:16px 0 8px}
 label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--ink)}
 input:focus{outline:none;border-color:var(--brand)}
@@ -20,16 +21,21 @@ button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
 .primary{background:var(--brand);color:#fff;width:100%;margin-top:14px}
 .primary:hover{background:var(--brand-dark)}
 .primary:disabled{opacity:.5;cursor:default}
-.list{display:flex;flex-direction:column;gap:8px}
-.item{background:var(--soft);border-radius:10px;padding:10px 12px}
+.list{display:flex;flex-direction:column;gap:6px}
+.item{display:block;width:100%;text-align:left;background:var(--soft);color:var(--ink);border-radius:10px;padding:10px 12px}
+.item:hover{background:var(--brand-light)}
+.item:disabled{opacity:.55;cursor:default;background:var(--soft)}
 .item.fresh{background:var(--brand-light)}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.num{font-weight:600;white-space:nowrap}
+.amt{font-variant-numeric:tabular-nums;white-space:nowrap}
 .subject{font-weight:600;word-break:break-word}
 .meta{font-size:12px;color:var(--muted);word-break:break-word}
-.item .primary{margin-top:8px}
+.done{color:var(--ok)}
 .status{font-size:13px;margin:12px 0 0;min-height:1.5em}
 .status.err{color:var(--bad)}
 .status.ok{color:var(--ok)}
-.empty{color:var(--muted)}
+.empty{color:var(--muted);margin:0}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;font-size:12px;color:var(--muted)}
 .link{background:none;color:var(--brand);padding:0}
 [hidden]{display:none!important}
@@ -47,13 +53,19 @@ button{font:inherit;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
     <button class="primary" type="submit">Anmelden</button>
   </form>
 
-  <section id="drafts" hidden>
-    <div id="list" class="list"></div>
+  <section id="app" hidden>
+    <p id="status" class="status" style="margin-top:0"></p>
+    <div id="drafts-wrap" hidden>
+      <h2>Vorbereitet</h2>
+      <div id="drafts" class="list"></div>
+    </div>
+    <h2>Rechnungen</h2>
+    <input id="search" type="search" placeholder="Nummer, Kunde oder Projekt" autocomplete="off">
+    <div id="invoices" class="list" style="margin-top:8px"></div>
     <div class="foot"><span id="who"></span><span><button class="link" id="reload" type="button">Aktualisieren</button> · <button class="link" id="logout" type="button">Abmelden</button></span></div>
   </section>
-
-  <p id="status" class="status"></p>
 </main>
-<script src="taskpane.js?v=20261129-1"></script>
+<script src="../mailcore.js?v=78"></script>
+<script src="taskpane.js?v=20261129-2"></script>
 </body>
 </html>
