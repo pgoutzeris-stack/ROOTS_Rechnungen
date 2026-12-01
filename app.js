@@ -2016,7 +2016,53 @@
   function maybeAnnounceAddin() {
     if (!state.user?.email || addinSeen()) return;
     if (new Date().toISOString().slice(0, 10) > ADDIN_NEWS_UNTIL) return;
-    showAddinGuide(true);
+    showAddinCard();
+  }
+
+  /** Kleine Karte unten rechts; Klick klappt sie auf. Weg erst mit „Erledigt“. */
+  function showAddinCard() {
+    if (document.getElementById("news-card")) return;
+    const el = document.createElement("aside");
+    el.id = "news-card";
+    el.className = "news-card";
+    el.setAttribute("aria-live", "polite");
+    el.innerHTML = `
+      <button type="button" class="news-mini" data-news="open" aria-expanded="false">
+        <span class="news-ic"><i class="fa-solid fa-puzzle-piece"></i><span class="news-dot"></span></span>
+        <span class="news-mini-t"><b>Neu</b> · Outlook-Add-in</span>
+        <i class="fa-solid fa-chevron-up news-chev"></i>
+      </button>
+      <div class="news-body">
+        <div class="news-head">
+          <span class="news-ic big"><i class="fa-solid fa-puzzle-piece"></i></span>
+          <button type="button" class="icon-btn" data-news="close" aria-label="Verkleinern"><i class="fa-solid fa-minus"></i></button>
+        </div>
+        <h4>Rechnungen direkt aus Outlook senden</h4>
+        <p>Mit dem Add-in <b>ROOTS Rechnung</b> wählst du in einer neuen Outlook-Mail eine Rechnung aus. Empfänger, Betreff, Text, Signatur und PDF stehen dann in der Mail.</p>
+        <p class="cell-sub">Einmal je Postfach · gilt in Outlook Web und Outlook für Mac</p>
+        <div class="news-actions">
+          <button type="button" class="btn-secondary" data-news="guide"><i class="fa-solid fa-play"></i> Anleitung anzeigen</button>
+          <button type="button" class="btn-primary" data-news="done"><i class="fa-solid fa-check"></i> Erledigt</button>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+    document.body.classList.add("has-news");
+    const setOpen = (on) => {
+      el.classList.toggle("open", on);
+      el.querySelector(".news-mini").setAttribute("aria-expanded", String(on));
+    };
+    el.addEventListener("click", async (e) => {
+      const act = e.target.closest("[data-news]")?.dataset.news;
+      if (act === "open") setOpen(true);
+      if (act === "close") setOpen(false);
+      if (act === "guide") openExternal(ADDIN_GUIDE_URL);
+      if (act === "done") {
+        el.classList.add("leaving");
+        setTimeout(() => { el.remove(); document.body.classList.remove("has-news"); }, 350);
+        await markAddinSeen();
+      }
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && el.classList.contains("open")) setOpen(false); });
   }
 
   /** „Erledigt“ je Nutzer in seller.news_seen merken (Sandbox-Frame hat keinen localStorage). */
