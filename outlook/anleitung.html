@@ -22,6 +22,8 @@ html,body{margin:0}
 html.embed .head,html.embed .foot{display:none}
 html.embed main{padding:24px 28px 28px;max-width:none}
 html.embed .steps{top:0}
+html.embed .view{min-height:0;padding:20px}
+html.embed .shot img,html.embed .shot.tall img{max-height:max(280px,calc(100vh - 330px))}
 body{background:var(--app-bg);color:var(--ink);font-family:'Circular Std',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.55;min-height:100vh;display:flex;flex-direction:column}
 a{color:var(--brand)}
 button{font-family:inherit;cursor:pointer}
@@ -73,13 +75,13 @@ h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
 .icon-btn:hover{background:var(--brand-light);color:var(--brand)}
 .view{position:relative;background:var(--app-bg);display:flex;align-items:center;justify-content:center;padding:24px;min-height:480px}
 .shot{position:relative;max-width:100%;border-radius:12px;box-shadow:var(--shadow);background:#fff;animation:shotIn .55s var(--ease) both;line-height:0;overflow:hidden}
-.zoom{position:relative;--z:1;transform-origin:50% 50%;transition:transform 1.1s var(--ease),transform-origin 1.1s var(--ease);will-change:transform}
-.zoom .ring,.zoom .cursor,.zoom .callout,.zoom .ripple{scale:calc(1 / var(--z));transition:scale 1.1s var(--ease),left 1s var(--ease),top 1s var(--ease)}
+.zoom{position:relative;--z:1;transform-origin:50% 50%;transition:transform 1.9s var(--ease),transform-origin 1.9s var(--ease);will-change:transform}
+.zoom .ring,.zoom .cursor,.zoom .callout,.zoom .ripple{scale:calc(1 / var(--z));transition:scale 1.9s var(--ease),left 1.6s var(--ease),top 1.6s var(--ease)}
 .shot img{display:block;max-width:100%;max-height:600px;border-radius:12px}
 .shot.tall img{max-height:620px}
 .ring{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;pointer-events:none;opacity:0}
 .ring.on{opacity:1;animation:pulse 1.6s ease-out infinite}
-.cursor{position:absolute;width:26px;height:26px;margin:-3px 0 0 -5px;pointer-events:none;transition:left 1s var(--ease),top 1s var(--ease),opacity .3s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));z-index:3}
+.cursor{position:absolute;width:26px;height:26px;margin:-3px 0 0 -5px;pointer-events:none;transition:left 1.6s var(--ease),top 1.6s var(--ease),opacity .3s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));z-index:3}
 .cursor.click{animation:click .35s ease}
 .ripple{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:rgba(32,110,251,.45);pointer-events:none;animation:ripple .6s ease-out forwards;z-index:2}
 .callout{line-height:1.3;position:absolute;transform:translate(-50%,calc(-100% - 24px));transform-origin:50% 100%;background:var(--ink);color:#fff;font-size:.78rem;font-weight:500;padding:5px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;opacity:0;animation:fade .3s ease forwards;z-index:4}
@@ -179,6 +181,7 @@ h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
     { t: "Rechnung auswählen", d: "Ein Klick füllt Empfänger, Betreff, Text, Signatur und PDF. Dann Senden.", img: "anleitung/6-auswahl.jpg", tall: true, note: "Beispieldaten", title: "Outlook · ROOTS Rechnung", targets: [{ x: 50, y: 52.4, label: "Rechnung wählen" }] },
   ];
   const DUR = 7500;
+  const stepDur = (s) => s && s.targets ? 2600 + s.targets.length * 4300 + 2400 : DUR;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -217,7 +220,7 @@ h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
   /** Zeiger faehrt nacheinander zu den Zielen, klickt, Ring pulsiert, Sprechblase zeigt den Begriff. */
   function animateTargets(s, my) {
     const shot = $("view").querySelector(".zoom"), cursor = $("cursor"), rings = shot.querySelectorAll(".ring");
-    const Z = s.zoom || (s.tall ? 1.6 : 2.1);
+    const Z = s.zoom || (s.tall ? 1.3 : 1.55);
     const zoomTo = (t, z) => { shot.style.transformOrigin = t ? `${t.x}% ${t.y}%` : "50% 50%"; shot.style.transform = `scale(${z})`; shot.style.setProperty("--z", z); };
     cursor.style.left = "50%"; cursor.style.top = "88%";
     const place = (el, t) => { el.style.left = t.x + "%"; el.style.top = t.y + "%"; };
@@ -236,10 +239,10 @@ h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
           rings.forEach((x, j) => x.classList.toggle("on", j === k));
           shot.querySelectorAll(".callout").forEach((c) => c.remove());
           const c = document.createElement("span"); c.className = "callout" + (t.x > 62 ? " r" : t.x < 30 ? " l" : ""); c.textContent = t.label; place(c, t); shot.appendChild(c);
-          if (k === s.targets.length - 1 && !reduced) setTimeout(() => { if (my === seq) zoomTo(null, 1); }, 2300);
+          if (k === s.targets.length - 1 && !reduced) setTimeout(() => { if (my === seq) zoomTo(null, 1); }, 3200);
           step(k + 1);
-        }, reduced ? 0 : 1150);
-      }, k === 0 ? 450 : 1500);
+        }, reduced ? 0 : 1900);
+      }, k === 0 ? 900 : 2400);
     };
     const img = shot.querySelector("img");
     if (img.complete) step(0); else img.onload = () => step(0);
@@ -250,7 +253,7 @@ h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
     $("guide").classList.toggle("playing", playing);
     $("play").innerHTML = `<i class="fa-solid ${playing ? "fa-pause" : "fa-play"}"></i>`;
     $("play").title = playing ? "Pause" : "Abspielen";
-    if (playing) timer = setTimeout(() => show(cur + 1), DUR);
+    if (playing) timer = setTimeout(() => show(cur + 1), stepDur(STEPS[cur]));
   }
 
   $("steps").addEventListener("click", (e) => { const b = e.target.closest(".step"); if (b) { playing = false; show(Number(b.dataset.i)); } });
