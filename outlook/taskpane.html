@@ -81,7 +81,9 @@ input:focus{outline:none;border-color:var(--brand);box-shadow:var(--shadow-focus
 .item.is-done .ic{background:var(--ok-bg);color:var(--ok-text);animation:pop .4s var(--ease)}
 .item.is-busy .ic i{animation:spin .7s linear infinite}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.item > span:last-child{min-width:0}
 .num{font-weight:700;white-space:nowrap}
+.subject{display:block;font-weight:700;overflow-wrap:anywhere}
 .amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cust{font-size:.88rem;word-break:break-word}
 .meta{font-size:.78rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;word-break:break-word}

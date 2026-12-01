@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Outlook-Add-in installieren · ROOTS Rechnung</title>
+<link rel="icon" href="https://pgoutzeris-stack.github.io/ROOTS_Intranet/assets/favicon/favicon.ico" sizes="any">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+@import url('https://fonts.cdnfonts.com/css/circular-std');
+:root{
+  --brand:#206efb; --brand-dark:#165fd9; --brand-light:#eff6ff;
+  --ink:#0f172a; --muted:#475569; --bg:#ffffff; --line:#e2e8f0; --app-bg:#f4f7fb; --surface:#f8fafc;
+  --shadow:0 6px 20px rgba(15,23,42,.08); --shadow-lg:0 20px 50px rgba(15,23,42,.14);
+  --ok-bg:#ecfdf5; --ok-text:#047857; --disabled-text:#94a3b8;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--app-bg);color:var(--ink);font-family:'Circular Std',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;line-height:1.55;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--brand)}
+button{font-family:inherit;cursor:pointer}
+
+.head{display:flex;align-items:center;gap:10px;padding:14px 24px;min-height:64px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 2px 8px rgba(15,23,42,.04)}
+.logo-mark{width:28px;height:28px;border-radius:7px;background:var(--brand);display:flex;align-items:center;justify-content:center}
+.logo-mark i{color:#fff;font-size:13px}
+.wordmark{font-size:14px;font-weight:700}
+.wordmark span{color:var(--brand)}
+
+main{flex:1;width:100%;max-width:1180px;margin:0 auto;padding:32px 24px 24px}
+.intro{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 24px;margin-bottom:24px;animation:rise .6s var(--ease) both}
+h1{font-size:1.7rem;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+.lead{margin:0;color:var(--muted);max-width:620px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.btn-primary,.btn-secondary{display:inline-flex;align-items:center;gap:9px;height:44px;padding:0 1.3rem;border-radius:999px;font-size:.92rem;font-weight:500;text-decoration:none;transition:all .2s;border:1px solid transparent;white-space:nowrap}
+.btn-primary{background:var(--brand);color:#fff;box-shadow:var(--shadow)}
+.btn-primary:hover{background:var(--brand-dark);transform:translateY(-2px)}
+.btn-secondary{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.btn-secondary:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-light)}
+.btn-primary.done{background:var(--ok-text)}
+@media (max-width:480px){.actions,.actions a{width:100%;justify-content:center}.btn-primary,.btn-secondary{white-space:normal;text-align:center;height:auto;min-height:44px;padding:10px 1.2rem}}
+.step .d{overflow-wrap:anywhere}
+.file-name{overflow-wrap:anywhere;text-align:center}
+
+.guide{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;align-items:start}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;position:sticky;top:16px}
+.step{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start;width:100%;text-align:left;background:transparent;border:none;border-radius:12px;padding:12px;color:var(--muted);transition:background .2s,color .2s;opacity:0;transform:translateX(-8px);animation:slideIn .5s var(--ease) forwards;position:relative;overflow:hidden}
+.step:hover{background:var(--bg)}
+.step.active{background:var(--bg);color:var(--ink);box-shadow:var(--shadow)}
+.step .n{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;background:var(--surface);color:var(--muted);transition:all .3s var(--ease)}
+.step.active .n{background:var(--brand);color:#fff;transform:scale(1.06)}
+.step.past .n{background:var(--ok-bg);color:var(--ok-text)}
+.step .t{font-weight:600;font-size:.95rem;line-height:1.35;padding-top:5px}
+.step .d{font-size:.82rem;color:var(--muted);margin-top:3px;display:none}
+.step.active .d{display:block;animation:fade .4s ease}
+.step .bar{position:absolute;left:12px;right:12px;bottom:4px;height:2px;border-radius:2px;background:var(--line);overflow:hidden;opacity:0}
+.step.active .bar{opacity:1}
+.step .bar i{display:block;height:100%;width:0;background:var(--brand)}
+.playing .step.active .bar i{animation:progress var(--dur,6s) linear forwards}
+
+.stage{background:var(--bg);border-radius:20px;box-shadow:var(--shadow-lg);overflow:hidden;animation:rise .7s .1s var(--ease) both}
+.stage-top{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.dots{display:flex;gap:6px}
+.dots i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.stage-title{font-size:.82rem;color:var(--muted);margin-left:8px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctrl{display:flex;gap:4px}
+.icon-btn{border:none;background:transparent;color:var(--muted);width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;transition:all .15s}
+.icon-btn:hover{background:var(--brand-light);color:var(--brand)}
+.view{position:relative;background:var(--app-bg);display:flex;align-items:center;justify-content:center;padding:24px;min-height:480px}
+.shot{position:relative;max-width:100%;border-radius:12px;box-shadow:var(--shadow);background:#fff;animation:shotIn .55s var(--ease) both;line-height:0}
+.shot img{display:block;max-width:100%;max-height:600px;border-radius:12px}
+.shot.tall img{max-height:620px}
+.ring{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;pointer-events:none;opacity:0}
+.ring.on{opacity:1;animation:pulse 1.6s ease-out infinite}
+.cursor{position:absolute;width:26px;height:26px;margin:-3px 0 0 -5px;pointer-events:none;transition:left 1s var(--ease),top 1s var(--ease),opacity .3s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));z-index:3}
+.cursor.click{animation:click .35s ease}
+.ripple{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:rgba(32,110,251,.45);pointer-events:none;animation:ripple .6s ease-out forwards;z-index:2}
+.callout{line-height:1.3;position:absolute;transform:translate(-50%,calc(-100% - 36px));background:var(--ink);color:#fff;font-size:.78rem;font-weight:500;padding:5px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;opacity:0;animation:fade .3s ease forwards;z-index:4}
+.callout::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:var(--ink)}
+
+.file-card{display:flex;flex-direction:column;align-items:center;gap:18px;padding:40px 28px;animation:shotIn .55s var(--ease) both}
+.file-ic{position:relative;width:110px;height:130px;border-radius:14px;background:var(--bg);box-shadow:var(--shadow-lg);display:flex;align-items:center;justify-content:center;animation:bob 2.6s ease-in-out infinite}
+.file-ic i{font-size:3rem;color:var(--brand)}
+.file-ic b{position:absolute;bottom:-10px;right:-14px;background:var(--brand);color:#fff;font-size:.72rem;padding:3px 9px;border-radius:999px}
+.file-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;color:var(--muted)}
+
+.caption{padding:16px 20px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;font-size:.9rem}
+.caption .num{font-weight:700;color:var(--brand)}
+.caption .note{margin-left:auto;font-size:.78rem;color:var(--disabled-text);white-space:nowrap}
+.nav{display:flex;gap:8px}
+
+.foot{text-align:center;font-size:.75rem;color:var(--disabled-text);padding:24px}
+
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes slideIn{to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes shotIn{from{opacity:0;transform:scale(.97) translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(32,110,251,.55),inset 0 0 0 3px rgba(32,110,251,.9)}70%{box-shadow:0 0 0 18px rgba(32,110,251,0),inset 0 0 0 3px rgba(32,110,251,.9)}100%{box-shadow:0 0 0 0 rgba(32,110,251,0),inset 0 0 0 3px rgba(32,110,251,.9)}}
+@keyframes click{50%{transform:scale(.82)}}
+@keyframes ripple{to{transform:scale(5);opacity:0}}
+@keyframes progress{to{width:100%}}
+@keyframes bob{50%{transform:translateY(-8px)}}
+
+@media (max-width:860px){
+  .guide{grid-template-columns:1fr}
+  .steps{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:4px}
+  .step{min-width:220px}
+  .view{min-height:300px;padding:14px}
+  main{padding:20px 16px}
+  h1{font-size:1.35rem}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .step{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<header class="head">
+  <div class="logo-mark"><i class="fa-solid fa-file-invoice"></i></div>
+  <span class="wordmark">ROOTS <span>RECHNUNG</span></span>
+</header>
+
+<main>
+  <section class="intro">
+    <div>
+      <h1>Outlook-Add-in ROOTS Rechnung installieren</h1>
+      <p class="lead">Danach wählst du in jeder neuen Outlook-Mail eine Rechnung aus. Empfänger, Betreff, Text, Signatur und PDF stehen dann in der Mail.</p>
+    </div>
+    <div class="actions">
+      <a class="btn-primary" id="dl" href="manifest.xml" download="ROOTS_Rechnung_Outlook_Addin.xml"><i class="fa-solid fa-download"></i>Datei herunterladen</a>
+      <a class="btn-secondary" href="https://aka.ms/olksideload" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i>Add-in-Fenster in Outlook öffnen</a>
+    </div>
+  </section>
+
+  <section class="guide" id="guide">
+    <ol class="steps" id="steps"></ol>
+    <div class="stage">
+      <div class="stage-top">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="stage-title" id="stage-title">Outlook</span>
+        <span class="ctrl"><button class="icon-btn" id="play" type="button" title="Pause" aria-label="Pause"><i class="fa-solid fa-pause"></i></button></span>
+      </div>
+      <div class="view" id="view"></div>
+      <div class="caption">
+        <span class="num" id="cap-num">1/7</span><span id="cap-text"></span>
+        <span class="note" id="cap-note"></span>
+        <span class="nav"><button class="icon-btn" id="prev" type="button" aria-label="Zurück"><i class="fa-solid fa-chevron-left"></i></button><button class="icon-btn" id="next" type="button" aria-label="Weiter"><i class="fa-solid fa-chevron-right"></i></button></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">© <span id="year">2026</span> ROOTS Brand Strategy Consultants GmbH · Alle Rechte vorbehalten</footer>
+
+<script>
+(function () {
+  "use strict";
+  // Ziele in Prozent der Bildgroesse; label erscheint als Sprechblase am Ziel.
+  const STEPS = [
+    { t: "Datei herunterladen", d: "ROOTS_Rechnung_Outlook_Addin.xml landet in deinen Downloads.", file: true, title: "Downloads" },
+    { t: "Add-in-Fenster öffnen", d: "Über den Button oben oder aka.ms/olksideload. Es öffnet sich Outlook im Browser.", img: "anleitung/1-dialog.jpg", title: "Outlook · Add-Ins für Outlook", targets: [{ x: 6.2, y: 23.8, label: "Meine Add-Ins" }] },
+    { t: "Benutzerdefiniertes Add-In hinzufügen", d: "Ganz nach unten scrollen, dann „Aus Datei hinzufügen …“.", img: "anleitung/2-aus-datei.jpg", title: "Outlook · Meine Add-Ins", targets: [{ x: 73, y: 54.1, label: "Benutzerdefiniertes Add-In hinzufügen" }, { x: 68.4, y: 65.1, label: "Aus Datei hinzufügen …" }] },
+    { t: "Datei wählen und bestätigen", d: "Danach steht ROOTS Rechnung unter „Benutzerdefinierte Add-Ins“.", img: "anleitung/3-installiert.jpg", title: "Outlook · Meine Add-Ins", targets: [{ x: 32.3, y: 74.4, label: "Installiert" }] },
+    { t: "Neue E-Mail → Apps → ROOTS Rechnung", d: "In der neuen Mail oben auf Apps, dann ROOTS Rechnung.", img: "anleitung/4-apps.jpg", title: "Outlook · Neue Nachricht", targets: [{ x: 68.7, y: 13.3, label: "Apps" }, { x: 32.6, y: 38.9, label: "ROOTS Rechnung" }] },
+    { t: "Mit dem Intranet-Passwort anmelden", d: "Nur beim ersten Mal. Die Anmeldung bleibt gespeichert.", img: "anleitung/5-anmelden.jpg", title: "Outlook · ROOTS Rechnung", targets: [{ x: 80.9, y: 59.8, label: "Anmelden" }] },
+    { t: "Rechnung auswählen", d: "Ein Klick füllt Empfänger, Betreff, Text, Signatur und PDF. Dann Senden.", img: "anleitung/6-auswahl.jpg", tall: true, note: "Beispieldaten", title: "Outlook · ROOTS Rechnung", targets: [{ x: 50, y: 52.4, label: "Rechnung wählen" }] },
+  ];
+  const DUR = 6500;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let cur = 0, timer = null, playing = !reduced, seq = 0;
+  $("year").textContent = String(new Date().getFullYear());
+  STEPS.forEach((s) => { if (s.img) { const i = new Image(); i.src = s.img; } });
+
+  $("steps").innerHTML = STEPS.map((s, i) => `<li><button class="step" type="button" data-i="${i}" style="animation-delay:${i * 60}ms">
+    <span class="n">${i + 1}</span><span><span class="t">${esc(s.t)}</span><span class="d">${esc(s.d)}</span></span><span class="bar"><i></i></span></button></li>`).join("");
+  document.documentElement.style.setProperty("--dur", DUR + "ms");
+
+  const CURSOR = '<svg class="cursor" id="cursor" viewBox="0 0 24 24"><path d="M4 2l16 9.5-7 1.5 4 7.5-3 1.5-4-7.5-5 5z" fill="#fff" stroke="#0f172a" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+
+  function show(i) {
+    cur = (i + STEPS.length) % STEPS.length;
+    const s = STEPS[cur], my = ++seq;
+    document.querySelectorAll(".step").forEach((b, k) => {
+      b.classList.toggle("active", k === cur);
+      b.classList.toggle("past", k < cur);
+      const bar = b.querySelector(".bar i"); bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = "";
+      b.querySelector(".n").innerHTML = k < cur ? '<i class="fa-solid fa-check"></i>' : String(k + 1);
+    });
+    $("stage-title").textContent = s.title;
+    $("cap-num").textContent = `${cur + 1}/${STEPS.length}`;
+    $("cap-text").textContent = s.t;
+    $("cap-note").textContent = s.note || "";
+    const view = $("view");
+    if (s.file) {
+      view.innerHTML = `<div class="file-card"><div class="file-ic"><i class="fa-solid fa-file-code"></i><b>XML</b></div><span class="file-name">ROOTS_Rechnung_Outlook_Addin.xml</span><a class="btn-primary" href="manifest.xml" download="ROOTS_Rechnung_Outlook_Addin.xml"><i class="fa-solid fa-download"></i>Datei herunterladen</a></div>`;
+    } else {
+      view.innerHTML = `<div class="shot${s.tall ? " tall" : ""}"><img src="${s.img}" alt="${esc(s.t)}">${s.targets.map(() => '<span class="ring"></span>').join("")}${CURSOR}</div>`;
+      animateTargets(s, my);
+    }
+    schedule();
+  }
+
+  /** Zeiger faehrt nacheinander zu den Zielen, klickt, Ring pulsiert, Sprechblase zeigt den Begriff. */
+  function animateTargets(s, my) {
+    const shot = $("view").querySelector(".shot"), cursor = $("cursor"), rings = shot.querySelectorAll(".ring");
+    cursor.style.left = "50%"; cursor.style.top = "88%";
+    const place = (el, t) => { el.style.left = t.x + "%"; el.style.top = t.y + "%"; };
+    s.targets.forEach((t, k) => place(rings[k], t));
+    const step = (k) => {
+      if (my !== seq || k >= s.targets.length) return;
+      const t = s.targets[k];
+      setTimeout(() => {
+        if (my !== seq) return;
+        place(cursor, t);
+        setTimeout(() => {
+          if (my !== seq) return;
+          cursor.classList.remove("click"); void cursor.getBoundingClientRect(); cursor.classList.add("click");
+          const r = document.createElement("span"); r.className = "ripple"; place(r, t); shot.appendChild(r); setTimeout(() => r.remove(), 700);
+          rings.forEach((x, j) => x.classList.toggle("on", j === k));
+          shot.querySelectorAll(".callout").forEach((c) => c.remove());
+          const c = document.createElement("span"); c.className = "callout"; c.textContent = t.label; place(c, t); shot.appendChild(c);
+          step(k + 1);
+        }, reduced ? 0 : 1050);
+      }, k === 0 ? 450 : 1500);
+    };
+    const img = shot.querySelector("img");
+    if (img.complete) step(0); else img.onload = () => step(0);
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    $("guide").classList.toggle("playing", playing);
+    $("play").innerHTML = `<i class="fa-solid ${playing ? "fa-pause" : "fa-play"}"></i>`;
+    $("play").title = playing ? "Pause" : "Abspielen";
+    if (playing) timer = setTimeout(() => show(cur + 1), DUR);
+  }
+
+  $("steps").addEventListener("click", (e) => { const b = e.target.closest(".step"); if (b) { playing = false; show(Number(b.dataset.i)); } });
+  $("prev").onclick = () => { playing = false; show(cur - 1); };
+  $("next").onclick = () => { playing = false; show(cur + 1); };
+  $("play").onclick = () => { playing = !playing; schedule(); };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") { playing = false; show(cur + 1); }
+    if (e.key === "ArrowLeft") { playing = false; show(cur - 1); }
+    if (e.key === " ") { e.preventDefault(); playing = !playing; schedule(); }
+  });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest('a[download]');
+    if (!a) return;
+    document.querySelectorAll('a[download]').forEach((x) => { x.classList.add("done"); x.innerHTML = '<i class="fa-solid fa-check"></i>Heruntergeladen'; });
+    if (cur === 0) setTimeout(() => { playing = true; show(1); }, 900);
+  });
+  const start = Number(new URLSearchParams(location.search).get("schritt")) || 1;
+  if (start > 1) playing = false;
+  show(start - 1);
+})();
+</script>
+</body>
+</html>

@@ -1983,38 +1983,27 @@
   /** Allgemeines Pop-up. actions: [{label, value, primary}] */
   /* ------------------------------------------------- Outlook-Add-in --- */
 
-  const ADDIN_FILE = "ROOTS_Rechnung_Outlook_Addin.xml";
-  const NEWS_ADDIN = "outlook-addin";
+    const NEWS_ADDIN = "outlook-addin";
 
   /** Anleitung mit Download der Manifest-Datei; news = einmaliger Hinweis nach dem Start. */
+  const ADDIN_GUIDE_URL = "https://pgoutzeris-stack.github.io/ROOTS_Rechnungen/outlook/anleitung.html";
+
+  /** Hinweis mit Link zur bebilderten Anleitung (neues Fenster); news = Hinweis nach dem Start. */
   async function showAddinGuide(news = false) {
     const act = await showDialog({
       icon: "fa-puzzle-piece",
       title: news ? "Neu: Rechnungen direkt aus Outlook senden" : "Outlook-Add-in installieren",
       html: `<p>Mit dem Add-in <b>ROOTS Rechnung</b> wählst du in einer neuen Outlook-Mail eine Rechnung aus. Empfänger, Betreff, Text, Signatur und PDF stehen dann in der Mail.</p>
-        <ol class="guide-steps">
-          <li>Datei herunterladen</li>
-          <li>In Outlook <b>Apps</b> öffnen (oder <b>…</b> → <b>Add-Ins abrufen</b>)</li>
-          <li><b>Meine Add-Ins</b> → <b>Benutzerdefiniertes Add-In hinzufügen</b> → <b>Aus Datei hinzufügen</b></li>
-          <li><span class="mono">${ADDIN_FILE}</span> wählen und bestätigen</li>
-          <li>Neue E-Mail öffnen, <b>ROOTS Rechnung</b> klicken, mit dem Intranet-Passwort anmelden</li>
-        </ol>
         <p class="cell-sub">Einmal je Postfach · gilt danach in Outlook Web und Outlook für Mac</p>`,
       actions: news
-        ? [{ label: "Später", value: null }, { label: "Datei herunterladen", value: "dl" }, { label: "Erledigt", value: "done", primary: true }]
-        : [{ label: "Schließen", value: null }, { label: "Datei herunterladen", value: "dl", primary: true }],
+        ? [{ label: "Später", value: null }, { label: "Anleitung anzeigen", value: "guide" }, { label: "Erledigt", value: "done", primary: true }]
+        : [{ label: "Schließen", value: null }, { label: "Anleitung anzeigen", value: "guide", primary: true }],
     });
     if (act === "done") return markAddinSeen();
-    if (act !== "dl") return;
-    try {
-      const r = await fetch("outlook/manifest.xml", { cache: "no-store" });
-      if (!r.ok) throw new Error(`Datei nicht erreichbar (${r.status})`);
-      await download(new Uint8Array(await r.arrayBuffer()), ADDIN_FILE, "application/xml");
-    } catch (e) {
-      toast(e.message, "err");
-    }
-    // Hinweis bleibt offen, bis „Erledigt“ geklickt ist.
-    if (news) showAddinGuide(true);
+    if (act !== "guide") return;
+    openExternal(ADDIN_GUIDE_URL);
+    // Hinweis bleibt, bis „Erledigt“ geklickt ist.
+    if (news) setTimeout(() => showAddinGuide(true), 600);
   }
 
   const ADDIN_NEWS_UNTIL = "2026-12-08"; // eine Woche ab Einfuehrung

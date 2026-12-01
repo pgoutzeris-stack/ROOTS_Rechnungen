@@ -129,7 +129,7 @@
       return `<button type="button" class="item${fresh && !done ? " fresh" : ""}${done ? " is-done" : ""}${busy ? " is-busy" : ""}" data-draft="${esc(d.id)}"${done || st.busyKey ? " disabled" : ""}${delay(i)}>
         <span class="ic"><i class="fa-solid ${done ? "fa-check" : busy ? "fa-circle-notch" : "fa-paper-plane"}"></i></span>
         <span>
-          <span class="row"><span class="num">${esc(d.subject)}</span></span>
+          <span class="subject">${esc(d.subject)}</span>
           <span class="meta"><span><i class="fa-regular fa-envelope"></i>${esc(d.to_addr)}</span></span>
           <span class="meta">${done ? '<span class="tag tag-ok"><i class="fa-solid fa-check"></i>Eingefügt</span>' : `<span><i class="fa-regular fa-clock"></i>${esc(timeLabel(d.created_at))}</span>`}</span>
         </span>
