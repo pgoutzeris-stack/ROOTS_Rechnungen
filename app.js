@@ -235,7 +235,7 @@
 
   function openExternal(url) {
     if (document.documentElement.classList.contains("in-iframe")) {
-      window.parent.postMessage({ type: "roots-open-url", url }, "https://pgoutzeris-stack.github.io");
+      window.parent.postMessage({ type: "roots-open-url", url }, location.origin);
     } else window.open(url, "_blank", "noopener,noreferrer");
   }
 
@@ -1986,7 +1986,7 @@
   /* ------------------------------------------------- Outlook-Add-in --- */
 
   /** Bebilderte Anleitung, in den Einstellungen eingebettet (anleitung.html?embed=1). */
-  const ADDIN_GUIDE_URL = "https://pgoutzeris-stack.github.io/ROOTS_Rechnungen/outlook/anleitung.html";
+  const ADDIN_GUIDE_URL = location.origin + "/ROOTS_Rechnungen/outlook/anleitung.html";
 
   // Nachrichten der eingebetteten Anleitung: Links oeffnen, Manifest herunterladen.
   window.addEventListener("message", async (e) => {
