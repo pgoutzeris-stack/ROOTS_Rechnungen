@@ -31,8 +31,8 @@
 <script src="schematron.js?v=76"></script>
 <script src="facturx.js?v=76"></script>
 <script src="annex.js?v=76"></script>
-<script src="mailcore.js?v=82"></script>
-<script src="app.js?v=82"></script>
+<script src="mailcore.js?v=83"></script>
+<script src="app.js?v=83"></script>
 <style>
 @import url('https://fonts.cdnfonts.com/css/circular-std');
 :root{
@@ -418,6 +418,16 @@ body.pb-dragging,body.pb-dragging *{cursor:grabbing!important;user-select:none!i
 #result-body .std-tags{justify-content:center}
 #result-body .kv{text-align:left}
 
+
+/* Anleitung Outlook-Add-in als Fenster im Tool */
+.guide-modal{position:fixed;inset:0;z-index:100003;background:rgba(15,23,42,.45);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px;animation:gmIn .25s ease both}
+.guide-modal.closing{animation:gmOut .25s ease forwards}
+.guide-box{position:relative;width:min(1180px,100%);height:min(860px,100%);background:var(--app-bg);border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.3);overflow:hidden;animation:gmBox .4s cubic-bezier(.2,.7,.2,1) both}
+.guide-box iframe{width:100%;height:100%;border:0;display:block}
+.guide-x{position:absolute;top:14px;right:14px;z-index:2;background:var(--bg);box-shadow:var(--shadow)}
+@keyframes gmIn{from{opacity:0}to{opacity:1}}
+@keyframes gmOut{to{opacity:0}}
+@keyframes gmBox{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
 /* Hinweis-Karte unten rechts (Outlook-Add-in) */
 .news-card{position:fixed;right:20px;bottom:20px;z-index:100001;width:min(240px,calc(100vw - 40px));background:var(--bg);border:1px solid var(--line);border-radius:999px;box-shadow:0 12px 32px rgba(15,23,42,.16);overflow:hidden;transform-origin:bottom right;animation:newsIn .55s cubic-bezier(.2,.7,.2,1) both;transition:width .4s cubic-bezier(.2,.7,.2,1),border-radius .4s cubic-bezier(.2,.7,.2,1),box-shadow .3s}
 .news-card:hover{box-shadow:0 16px 40px rgba(15,23,42,.2)}

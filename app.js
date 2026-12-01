@@ -2000,10 +2000,42 @@
         : [{ label: "Schließen", value: null }, { label: "Anleitung anzeigen", value: "guide", primary: true }],
     });
     if (act === "done") return markAddinSeen();
-    if (act !== "guide") return;
-    openExternal(ADDIN_GUIDE_URL);
-    // Hinweis bleibt, bis „Erledigt“ geklickt ist.
-    if (news) setTimeout(() => showAddinGuide(true), 600);
+    if (act === "guide") openGuideModal();
+  }
+
+  /** Bebilderte Anleitung als grosses Fenster im Tool (iframe auf anleitung.html?embed=1). */
+  function openGuideModal() {
+    if (document.getElementById("guide-modal")) return;
+    const wrap = document.createElement("div");
+    wrap.id = "guide-modal";
+    wrap.className = "guide-modal";
+    wrap.innerHTML = `<div class="guide-box" role="dialog" aria-modal="true" aria-label="Outlook-Add-in installieren">
+      <button type="button" class="icon-btn guide-x" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
+      <iframe src="${ADDIN_GUIDE_URL}?embed=1" title="Outlook-Add-in installieren"></iframe>
+    </div>`;
+    document.body.appendChild(wrap);
+    const frame = wrap.querySelector("iframe");
+    const onMsg = async (e) => {
+      if (e.source !== frame.contentWindow || e.data?.type !== "rg-guide") return;
+      if (e.data.act === "open" && /^https:\/\//.test(e.data.url || "")) openExternal(e.data.url);
+      if (e.data.act === "download") {
+        try {
+          const r = await fetch("outlook/manifest.xml", { cache: "no-store" });
+          if (!r.ok) throw new Error(`Datei nicht erreichbar (${r.status})`);
+          await download(new Uint8Array(await r.arrayBuffer()), "ROOTS_Rechnung_Outlook_Addin.xml", "application/xml");
+        } catch (err) { toast(err.message, "err"); }
+      }
+    };
+    const close = () => {
+      wrap.classList.add("closing");
+      window.removeEventListener("message", onMsg);
+      document.removeEventListener("keydown", onKey);
+      setTimeout(() => wrap.remove(), 250);
+    };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    window.addEventListener("message", onMsg);
+    document.addEventListener("keydown", onKey);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.closest(".guide-x")) close(); });
   }
 
   const ADDIN_NEWS_UNTIL = "2026-12-08"; // eine Woche ab Einfuehrung
@@ -2055,7 +2087,7 @@
       const act = e.target.closest("[data-news]")?.dataset.news;
       if (act === "open") setOpen(true);
       if (act === "close") setOpen(false);
-      if (act === "guide") openExternal(ADDIN_GUIDE_URL);
+      if (act === "guide") openGuideModal();
       if (act === "done") {
         el.classList.add("leaving");
         setTimeout(() => { el.remove(); document.body.classList.remove("has-news"); }, 350);
