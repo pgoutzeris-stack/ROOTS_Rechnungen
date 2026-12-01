@@ -32,7 +32,7 @@
 <script src="facturx.js?v=76"></script>
 <script src="annex.js?v=76"></script>
 <script src="mailcore.js?v=83"></script>
-<script src="app.js?v=84"></script>
+<script src="app.js?v=85"></script>
 <style>
 @import url('https://fonts.cdnfonts.com/css/circular-std');
 :root{
@@ -419,44 +419,7 @@ body.pb-dragging,body.pb-dragging *{cursor:grabbing!important;user-select:none!i
 #result-body .kv{text-align:left}
 
 
-/* Anleitung Outlook-Add-in als Fenster im Tool */
-.guide-modal{position:fixed;inset:0;z-index:100003;background:rgba(15,23,42,.45);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px;animation:gmIn .25s ease both}
-.guide-modal.closing{animation:gmOut .25s ease forwards}
-.guide-box{position:relative;width:min(1180px,100%);height:min(860px,100%);background:var(--app-bg);border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.3);overflow:hidden;animation:gmBox .4s cubic-bezier(.2,.7,.2,1) both}
-.guide-box iframe{width:100%;height:100%;border:0;display:block}
-.guide-x{position:absolute;top:14px;right:14px;z-index:2;background:var(--bg);box-shadow:var(--shadow)}
-@keyframes gmIn{from{opacity:0}to{opacity:1}}
-@keyframes gmOut{to{opacity:0}}
-@keyframes gmBox{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
-/* Hinweis-Karte unten rechts (Outlook-Add-in) */
-.news-card{position:fixed;right:20px;bottom:20px;z-index:100001;width:min(240px,calc(100vw - 40px));background:var(--bg);border:1px solid var(--line);border-radius:999px;box-shadow:0 12px 32px rgba(15,23,42,.16);overflow:hidden;transform-origin:bottom right;animation:newsIn .55s cubic-bezier(.2,.7,.2,1) both;transition:width .4s cubic-bezier(.2,.7,.2,1),border-radius .4s cubic-bezier(.2,.7,.2,1),box-shadow .3s}
-.news-card:hover{box-shadow:0 16px 40px rgba(15,23,42,.2)}
-.news-card.open{width:min(380px,calc(100vw - 40px));border-radius:18px}
-.news-card.leaving{animation:newsOut .35s ease forwards}
-.news-mini{display:flex;align-items:center;gap:10px;width:100%;padding:8px 16px 8px 8px;background:none;border:0;color:var(--ink);font-size:.88rem;text-align:left}
-.news-mini-t{flex:1;white-space:nowrap}
-.news-mini-t b{color:var(--brand)}
-.news-chev{color:var(--muted);font-size:.8rem;transition:transform .3s}
-.news-mini:hover .news-chev{transform:translateY(-2px);color:var(--brand)}
-.news-card.open .news-mini{display:none}
-.news-ic{position:relative;width:34px;height:34px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.9rem;flex-shrink:0}
-.news-ic.big{width:44px;height:44px;border-radius:12px;font-size:1.1rem;animation:newsPop .5s .15s cubic-bezier(.2,.7,.2,1) both}
-.news-dot{position:absolute;top:-1px;right:-1px;width:10px;height:10px;border-radius:50%;background:#ef4444;border:2px solid var(--bg);animation:newsPulse 2s infinite}
-.news-body{display:none;padding:18px 20px 20px}
-.news-card.open .news-body{display:block;animation:newsFade .35s .1s ease both}
-.news-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
-.news-body h4{margin:0 0 8px;font-size:1.05rem;font-weight:700;line-height:1.3}
-.news-body p{margin:0 0 10px;font-size:.88rem;color:var(--muted);line-height:1.5}
-.news-body p b{color:var(--ink)}
-.news-actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.news-actions .btn-secondary,.news-actions .btn-primary{flex:1;height:40px;padding:0 1rem;font-size:.86rem}
-body.has-news #toast-container{bottom:84px}
-@keyframes newsIn{from{opacity:0;transform:translateY(24px) scale(.9)}to{opacity:1;transform:none}}
-@keyframes newsOut{to{opacity:0;transform:translateY(16px) scale(.92)}}
-@keyframes newsFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@keyframes newsPop{from{transform:scale(.4) rotate(-20deg)}to{transform:none}}
-@keyframes newsPulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.5)}70%{box-shadow:0 0 0 7px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
-@media (prefers-reduced-motion: reduce){.news-card,.news-card *{animation:none!important;transition:none!important}}
+.addin-guide-frame{display:block;width:100%;height:min(820px,calc(100vh - 140px));min-height:560px;border:0;border-radius:12px;background:var(--app-bg);margin-top:14px}
 #result-body .guide-steps{text-align:left;margin:0 0 1rem;padding-left:1.3rem;font-size:.9rem;color:var(--ink);display:flex;flex-direction:column;gap:6px}
 #result-body .guide-steps li::marker{color:var(--brand);font-weight:700}
 .result-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;text-align:left;max-height:320px;overflow:auto}
@@ -619,7 +582,6 @@ body.has-news #toast-container{bottom:84px}
 .preview-box .version-head h2{white-space:nowrap}
 .preview-box .version-head .cell-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .preview-box .version-pages{flex:1;max-height:none;min-height:0}
-body:has(.modal-overlay.open) .news-card{display:none}
 .pv-wait{margin:auto;color:var(--muted);font-size:1.4rem}
 .dup-list{display:flex;flex-direction:column;gap:6px;text-align:left}
 .dup-row{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--surface);border-radius:10px}

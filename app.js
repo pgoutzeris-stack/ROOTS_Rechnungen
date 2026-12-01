@@ -736,7 +736,6 @@
     $("#user-line").textContent = state.user.email;
     await refresh();
     wireSecurity();
-    maybeAnnounceAddin();
     // Pruefmodule im Hintergrund vorwaermen
     setTimeout(() => { window.RootsSchematron.load().catch(() => {}); window.RootsFacturX.load().catch(() => {}); }, 800);
   }
@@ -1986,136 +1985,24 @@
   /** Allgemeines Pop-up. actions: [{label, value, primary}] */
   /* ------------------------------------------------- Outlook-Add-in --- */
 
-    const NEWS_ADDIN = "outlook-addin";
-
-  /** Anleitung mit Download der Manifest-Datei; news = einmaliger Hinweis nach dem Start. */
+  /** Bebilderte Anleitung, in den Einstellungen eingebettet (anleitung.html?embed=1). */
   const ADDIN_GUIDE_URL = "https://pgoutzeris-stack.github.io/ROOTS_Rechnungen/outlook/anleitung.html";
 
-  /** Hinweis mit Link zur bebilderten Anleitung (neues Fenster); news = Hinweis nach dem Start. */
-  async function showAddinGuide(news = false) {
-    const act = await showDialog({
-      icon: "fa-puzzle-piece",
-      title: news ? "Neu: Rechnungen direkt aus Outlook senden" : "Outlook-Add-in installieren",
-      html: `<p>Mit dem Add-in <b>ROOTS Rechnung</b> wählst du in einer neuen Outlook-Mail eine Rechnung aus. Empfänger, Betreff, Text, Signatur und PDF stehen dann in der Mail.</p>
-        <p class="cell-sub">Einmal je Postfach · gilt danach in Outlook Web und Outlook für Mac</p>`,
-      actions: news
-        ? [{ label: "Später", value: null }, { label: "Anleitung anzeigen", value: "guide" }, { label: "Erledigt", value: "done", primary: true }]
-        : [{ label: "Schließen", value: null }, { label: "Anleitung anzeigen", value: "guide", primary: true }],
-    });
-    if (act === "done") return markAddinSeen();
-    if (act === "guide") openGuideModal();
-  }
-
-  /** Bebilderte Anleitung als grosses Fenster im Tool (iframe auf anleitung.html?embed=1). */
-  function openGuideModal() {
-    if (document.getElementById("guide-modal")) return;
-    const wrap = document.createElement("div");
-    wrap.id = "guide-modal";
-    wrap.className = "guide-modal";
-    wrap.innerHTML = `<div class="guide-box" role="dialog" aria-modal="true" aria-label="Outlook-Add-in installieren">
-      <button type="button" class="icon-btn guide-x" aria-label="Schließen"><i class="fa-solid fa-xmark"></i></button>
-      <iframe src="${ADDIN_GUIDE_URL}?embed=1" title="Outlook-Add-in installieren"></iframe>
-    </div>`;
-    document.body.appendChild(wrap);
-    const frame = wrap.querySelector("iframe");
-    const onMsg = async (e) => {
-      if (e.source !== frame.contentWindow || e.data?.type !== "rg-guide") return;
-      if (e.data.act === "open" && /^https:\/\//.test(e.data.url || "")) openExternal(e.data.url);
-      if (e.data.act === "download") {
-        try {
-          const r = await fetch("outlook/manifest.xml", { cache: "no-store" });
-          if (!r.ok) throw new Error(`Datei nicht erreichbar (${r.status})`);
-          await download(new Uint8Array(await r.arrayBuffer()), "ROOTS_Rechnung_Outlook_Addin.xml", "application/xml");
-        } catch (err) { toast(err.message, "err"); }
-      }
-    };
-    const close = () => {
-      wrap.classList.add("closing");
-      window.removeEventListener("message", onMsg);
-      document.removeEventListener("keydown", onKey);
-      setTimeout(() => wrap.remove(), 250);
-    };
-    const onKey = (e) => { if (e.key === "Escape") close(); };
-    window.addEventListener("message", onMsg);
-    document.addEventListener("keydown", onKey);
-    wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.closest(".guide-x")) close(); });
-  }
-
-  const ADDIN_NEWS_UNTIL = "2026-12-08"; // eine Woche ab Einfuehrung
-  const addinSeen = () => {
-    const me = String(state.user?.email || "").toLowerCase();
-    return (state.settings?.seller?.news_seen?.[me] || []).includes(NEWS_ADDIN);
-  };
-
-  /** Hinweis bei jedem Start bis ADDIN_NEWS_UNTIL, bis der Nutzer „Erledigt“ klickt. */
-  function maybeAnnounceAddin() {
-    if (!state.user?.email || addinSeen()) return;
-    if (new Date().toISOString().slice(0, 10) > ADDIN_NEWS_UNTIL) return;
-    showAddinCard();
-  }
-
-  /** Kleine Karte unten rechts; Klick klappt sie auf. Weg erst mit „Erledigt“. */
-  function showAddinCard() {
-    if (document.getElementById("news-card")) return;
-    const el = document.createElement("aside");
-    el.id = "news-card";
-    el.className = "news-card";
-    el.setAttribute("aria-live", "polite");
-    el.innerHTML = `
-      <button type="button" class="news-mini" data-news="open" aria-expanded="false">
-        <span class="news-ic"><i class="fa-solid fa-puzzle-piece"></i><span class="news-dot"></span></span>
-        <span class="news-mini-t"><b>Neu</b> · Outlook-Add-in</span>
-        <i class="fa-solid fa-chevron-up news-chev"></i>
-      </button>
-      <div class="news-body">
-        <div class="news-head">
-          <span class="news-ic big"><i class="fa-solid fa-puzzle-piece"></i></span>
-          <button type="button" class="icon-btn" data-news="close" aria-label="Verkleinern"><i class="fa-solid fa-minus"></i></button>
-        </div>
-        <h4>Rechnungen direkt aus Outlook senden</h4>
-        <p>Mit dem Add-in <b>ROOTS Rechnung</b> wählst du in einer neuen Outlook-Mail eine Rechnung aus. Empfänger, Betreff, Text, Signatur und PDF stehen dann in der Mail.</p>
-        <p class="cell-sub">Einmal je Postfach · gilt in Outlook Web und Outlook für Mac</p>
-        <div class="news-actions">
-          <button type="button" class="btn-secondary" data-news="guide"><i class="fa-solid fa-play"></i> Anleitung anzeigen</button>
-          <button type="button" class="btn-primary" data-news="done"><i class="fa-solid fa-check"></i> Erledigt</button>
-        </div>
-      </div>`;
-    document.body.appendChild(el);
-    document.body.classList.add("has-news");
-    const setOpen = (on) => {
-      el.classList.toggle("open", on);
-      el.querySelector(".news-mini").setAttribute("aria-expanded", String(on));
-    };
-    el.addEventListener("click", async (e) => {
-      const act = e.target.closest("[data-news]")?.dataset.news;
-      if (act === "open") setOpen(true);
-      if (act === "close") setOpen(false);
-      if (act === "guide") openGuideModal();
-      if (act === "done") {
-        el.classList.add("leaving");
-        setTimeout(() => { el.remove(); document.body.classList.remove("has-news"); }, 350);
-        await markAddinSeen();
-      }
-    });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && el.classList.contains("open")) setOpen(false); });
-  }
-
-  /** „Erledigt“ je Nutzer in seller.news_seen merken (Sandbox-Frame hat keinen localStorage). */
-  async function markAddinSeen() {
-    const me = String(state.user?.email || "").toLowerCase();
-    if (!me || addinSeen()) return;
-    try {
-      const seller = state.settings?.seller || {};
-      const seen = seller.news_seen?.[me] || [];
-      state.settings = (await api("settings_save", { settings: { seller: { ...seller, news_seen: { ...(seller.news_seen || {}), [me]: [...seen, NEWS_ADDIN] } } } })).settings;
-    } catch (e) {
-      toast("Nicht gespeichert: " + e.message, "err");
-    }
-  }
-
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("[data-addin-guide]")) { e.preventDefault(); setTimeout(() => showAddinGuide(false), 0); }
+  // Nachrichten der eingebetteten Anleitung: Links oeffnen, Manifest herunterladen.
+  window.addEventListener("message", async (e) => {
+    if (e.data?.type !== "rg-guide") return;
+    if (![...document.querySelectorAll(".addin-guide-frame")].some((f) => f.contentWindow === e.source)) return;
+    if (e.data.act === "open" && /^https:\/\//.test(e.data.url || "")) openExternal(e.data.url);
+    if (e.data.act === "download") await downloadManifest();
   });
+
+  async function downloadManifest() {
+    try {
+      const r = await fetch("outlook/manifest.xml", { cache: "no-store" });
+      if (!r.ok) throw new Error(`Datei nicht erreichbar (${r.status})`);
+      await download(new Uint8Array(await r.arrayBuffer()), "ROOTS_Rechnung_Outlook_Addin.xml", "application/xml");
+    } catch (err) { toast(err.message, "err"); }
+  }
 
   function showDialog({ icon, tone, title, html, actions }) {
     return new Promise((resolve) => {
@@ -2667,7 +2554,7 @@
         <div class="card-save"><button class="btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Speichern</button></div>
       </section>
       <section class="card" id="mail-settings">
-        <div class="card-head"><h3><i class="fa-solid fa-paper-plane"></i> Rechnungsversand</h3><div class="card-actions"><button type="button" class="btn-secondary" data-addin-guide><i class="fa-solid fa-puzzle-piece"></i> Outlook-Add-in installieren</button></div></div>
+        <h3><i class="fa-solid fa-paper-plane"></i> Rechnungsversand</h3>
         <div class="fields">
           <label class="field wide"><span class="flabel">Absender für ${esc(state.user?.email || "dich")}</span><input name="mail_from" type="email" value="${esc(myMailFrom())}" placeholder="${esc(state.user?.email || "name@roots-consultants.com")}"></label>
           <label class="field"><span class="flabel">Signatur: Name</span><input name="sig_name" value="${esc(mySignatureData()?.name || "")}"></label>
@@ -2680,6 +2567,11 @@
         </div>
         <p class="cell-sub">{dateiname} = Dateiname · {zeitraum} = Leistungsmonat · Empfänger je Kunde unter <button type="button" class="link-btn nav-tab" data-view="customers">Kunden</button></p>
         <div class="card-save"><button class="btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Speichern</button></div>
+      </section>
+      <section class="card" id="addin-settings">
+        <h3><i class="fa-solid fa-puzzle-piece"></i> Outlook-Add-in</h3>
+        <p class="cell-sub">Einmal je Postfach · gilt danach in Outlook Web und Outlook für Mac</p>
+        <iframe class="addin-guide-frame" src="${ADDIN_GUIDE_URL}?embed=1" title="Outlook-Add-in installieren" loading="lazy"></iframe>
       </section>`;
     wirePatternBuilders($("#settings-form"));
     renderSequences();
