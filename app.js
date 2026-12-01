@@ -736,6 +736,7 @@
     $("#user-line").textContent = state.user.email;
     await refresh();
     wireSecurity();
+    maybeAnnounceAddin();
     // Pruefmodule im Hintergrund vorwaermen
     setTimeout(() => { window.RootsSchematron.load().catch(() => {}); window.RootsFacturX.load().catch(() => {}); }, 800);
   }
@@ -1597,7 +1598,7 @@
         <label class="field"><span class="flabel">Text</span><textarea id="mail-body" rows="9">${esc(draft.body)}</textarea></label>
         ${quarterSelect(d.customer_name, d.data)}
         <label class="field"><span class="flabel"><i class="fa-solid fa-paperclip"></i> Anhang</span><div class="fn-field"><input id="mail-file" class="mono" value="${esc(baseName)}"><span class="fn-ext">.pdf</span></div></label>
-        <p class="cell-sub">${mySignatureData()?.name ? `Signatur: ${esc(mySignatureData().name)} · ` : "Ohne Signatur · "}Adressen werden gespeichert · <button type="button" class="link-btn nav-tab" data-view="settings" data-scroll="mail-settings">Einstellungen</button> · <button type="button" class="link-btn nav-tab" data-view="customers">Kunden</button></p>
+        <p class="cell-sub">${mySignatureData()?.name ? `Signatur: ${esc(mySignatureData().name)} · ` : "Ohne Signatur · "}Adressen werden gespeichert · <button type="button" class="link-btn nav-tab" data-view="settings" data-scroll="mail-settings">Einstellungen</button> · <button type="button" class="link-btn nav-tab" data-view="customers">Kunden</button> · <button type="button" class="link-btn" data-act="addin" data-addin-guide>Outlook-Add-in</button></p>
       </div>`,
       actions: [{ label: "Abbrechen", value: null }, { label: "E-Mail herunterladen", value: "app" }, { label: "An Outlook übergeben", value: "addin", primary: true }],
     });
@@ -1980,6 +1981,53 @@
   }
 
   /** Allgemeines Pop-up. actions: [{label, value, primary}] */
+  /* ------------------------------------------------- Outlook-Add-in --- */
+
+  const ADDIN_FILE = "ROOTS_Rechnung_Outlook_Addin.xml";
+  const NEWS_ADDIN = "outlook-addin";
+
+  /** Anleitung mit Download der Manifest-Datei; news = einmaliger Hinweis nach dem Start. */
+  async function showAddinGuide(news = false) {
+    const act = await showDialog({
+      icon: "fa-puzzle-piece",
+      title: news ? "Neu: Rechnungen direkt aus Outlook senden" : "Outlook-Add-in installieren",
+      html: `<p>Mit dem Add-in <b>ROOTS Rechnung</b> wählst du in einer neuen Outlook-Mail eine Rechnung aus. Empfänger, Betreff, Text, Signatur und PDF stehen dann in der Mail.</p>
+        <ol class="guide-steps">
+          <li>Datei herunterladen</li>
+          <li>In Outlook <b>Apps</b> öffnen (oder <b>…</b> → <b>Add-Ins abrufen</b>)</li>
+          <li><b>Meine Add-Ins</b> → <b>Benutzerdefiniertes Add-In hinzufügen</b> → <b>Aus Datei hinzufügen</b></li>
+          <li><span class="mono">${ADDIN_FILE}</span> wählen und bestätigen</li>
+          <li>Neue E-Mail öffnen, <b>ROOTS Rechnung</b> klicken, mit dem Intranet-Passwort anmelden</li>
+        </ol>
+        <p class="cell-sub">Einmal je Postfach · gilt danach in Outlook Web und Outlook für Mac</p>`,
+      actions: [{ label: news ? "Später" : "Schließen", value: null }, { label: "Datei herunterladen", value: "dl", primary: true }],
+    });
+    if (act !== "dl") return;
+    try {
+      const r = await fetch("outlook/manifest.xml", { cache: "no-store" });
+      if (!r.ok) throw new Error(`Datei nicht erreichbar (${r.status})`);
+      await download(new Uint8Array(await r.arrayBuffer()), ADDIN_FILE, "application/xml");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  /** Hinweis einmal je Nutzer; gemerkt in seller.news_seen (Sandbox-Frame hat keinen localStorage). */
+  async function maybeAnnounceAddin() {
+    const me = String(state.user?.email || "").toLowerCase();
+    const seen = state.settings?.seller?.news_seen?.[me] || [];
+    if (!me || seen.includes(NEWS_ADDIN)) return;
+    try {
+      const seller = state.settings?.seller || {};
+      state.settings = (await api("settings_save", { settings: { seller: { ...seller, news_seen: { ...(seller.news_seen || {}), [me]: [...seen, NEWS_ADDIN] } } } })).settings;
+    } catch (_) { /* dann erscheint der Hinweis beim naechsten Start erneut */ }
+    showAddinGuide(true);
+  }
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-addin-guide]")) { e.preventDefault(); setTimeout(() => showAddinGuide(false), 0); }
+  });
+
   function showDialog({ icon, tone, title, html, actions }) {
     return new Promise((resolve) => {
       const dlg = $("#result-dialog");
@@ -2392,7 +2440,7 @@
         <div class="card-save"><button class="btn-primary" type="submit"><i class="fa-solid fa-floppy-disk"></i> Speichern</button></div>
       </section>
       <section class="card" id="mail-settings">
-        <h3><i class="fa-solid fa-paper-plane"></i> Rechnungsversand</h3>
+        <div class="card-head"><h3><i class="fa-solid fa-paper-plane"></i> Rechnungsversand</h3><div class="card-actions"><button type="button" class="btn-secondary" data-addin-guide><i class="fa-solid fa-puzzle-piece"></i> Outlook-Add-in installieren</button></div></div>
         <div class="fields">
           <label class="field wide"><span class="flabel">Absender für ${esc(state.user?.email || "dich")}</span><input name="mail_from" type="email" value="${esc(myMailFrom())}" placeholder="${esc(state.user?.email || "name@roots-consultants.com")}"></label>
           <label class="field"><span class="flabel">Signatur: Name</span><input name="sig_name" value="${esc(mySignatureData()?.name || "")}"></label>
