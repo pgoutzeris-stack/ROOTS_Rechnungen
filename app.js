@@ -2000,8 +2000,11 @@
           <li>Neue E-Mail öffnen, <b>ROOTS Rechnung</b> klicken, mit dem Intranet-Passwort anmelden</li>
         </ol>
         <p class="cell-sub">Einmal je Postfach · gilt danach in Outlook Web und Outlook für Mac</p>`,
-      actions: [{ label: news ? "Später" : "Schließen", value: null }, { label: "Datei herunterladen", value: "dl", primary: true }],
+      actions: news
+        ? [{ label: "Später", value: null }, { label: "Datei herunterladen", value: "dl" }, { label: "Erledigt", value: "done", primary: true }]
+        : [{ label: "Schließen", value: null }, { label: "Datei herunterladen", value: "dl", primary: true }],
     });
+    if (act === "done") return markAddinSeen();
     if (act !== "dl") return;
     try {
       const r = await fetch("outlook/manifest.xml", { cache: "no-store" });
@@ -2010,18 +2013,34 @@
     } catch (e) {
       toast(e.message, "err");
     }
+    // Hinweis bleibt offen, bis „Erledigt“ geklickt ist.
+    if (news) showAddinGuide(true);
   }
 
-  /** Hinweis einmal je Nutzer; gemerkt in seller.news_seen (Sandbox-Frame hat keinen localStorage). */
-  async function maybeAnnounceAddin() {
+  const ADDIN_NEWS_UNTIL = "2026-12-08"; // eine Woche ab Einfuehrung
+  const addinSeen = () => {
     const me = String(state.user?.email || "").toLowerCase();
-    const seen = state.settings?.seller?.news_seen?.[me] || [];
-    if (!me || seen.includes(NEWS_ADDIN)) return;
+    return (state.settings?.seller?.news_seen?.[me] || []).includes(NEWS_ADDIN);
+  };
+
+  /** Hinweis bei jedem Start bis ADDIN_NEWS_UNTIL, bis der Nutzer „Erledigt“ klickt. */
+  function maybeAnnounceAddin() {
+    if (!state.user?.email || addinSeen()) return;
+    if (new Date().toISOString().slice(0, 10) > ADDIN_NEWS_UNTIL) return;
+    showAddinGuide(true);
+  }
+
+  /** „Erledigt“ je Nutzer in seller.news_seen merken (Sandbox-Frame hat keinen localStorage). */
+  async function markAddinSeen() {
+    const me = String(state.user?.email || "").toLowerCase();
+    if (!me || addinSeen()) return;
     try {
       const seller = state.settings?.seller || {};
+      const seen = seller.news_seen?.[me] || [];
       state.settings = (await api("settings_save", { settings: { seller: { ...seller, news_seen: { ...(seller.news_seen || {}), [me]: [...seen, NEWS_ADDIN] } } } })).settings;
-    } catch (_) { /* dann erscheint der Hinweis beim naechsten Start erneut */ }
-    showAddinGuide(true);
+    } catch (e) {
+      toast("Nicht gespeichert: " + e.message, "err");
+    }
   }
 
   document.addEventListener("click", (e) => {
