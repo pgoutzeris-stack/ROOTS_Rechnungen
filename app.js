@@ -856,6 +856,7 @@
         <td class="num">${esc(money(i.gross_cents))}</td>
         <td>${statusTag(i)}</td>
         <td class="row-actions">
+          ${i.status !== "draft" && i.doc_type !== "storno" ? `<button class="icon-btn" data-act="use-template" title="Als Vorlage nutzen"><i class="fa-solid fa-copy"></i></button>` : ""}
           ${i.status !== "draft" ? `<button class="icon-btn" data-act="pdf" title="PDF (Factur-X)"><i class="fa-solid fa-file-pdf"></i></button>` : ""}
         </td>
       </tr>`).join("");
@@ -1428,6 +1429,8 @@
       if (go) { await saveDraft(true); state.view = "settings"; render(); }
       return;
     }
+
+    if (!(await duplicateGate(inv))) return;
 
     // 1. Probelauf mit der voraussichtlichen Nummer: Fehler zeigen, bevor eine Nummer vergeben wird
     const preview = inv.number || inv.number_manual || previewNumber(seq);
@@ -2212,6 +2215,8 @@
             <h3><i class="fa-solid fa-file-invoice"></i> E-Rechnung</h3>
             <div class="side-actions">
               ${d.status === "cancelled" ? "" : `<button class="btn-primary" data-act="send-mail"><i class="fa-solid fa-paper-plane"></i> Rechnung senden</button>`}
+              <button class="btn-secondary" data-act="big-preview"><i class="fa-regular fa-eye"></i> Vorschau</button>
+              ${d.data?.doc_type !== "storno" ? `<button class="btn-secondary" data-act="use-template"><i class="fa-solid fa-copy"></i> Als Vorlage nutzen</button>` : ""}
               <button class="btn-primary" data-act="dl-pdf"><i class="fa-solid fa-file-pdf"></i> PDF mit E-Rechnung</button>
               <button class="btn-secondary" data-act="dl-xml"><i class="fa-solid fa-code"></i> XML (CII)</button>
               <button class="btn-secondary" data-act="details"><i class="fa-solid fa-circle-info"></i> Details</button>
@@ -2221,6 +2226,142 @@
           </section>
         </aside>
       </div>`;
+  }
+
+  /* ------------------------------------------- Grossvorschau und Vorlage --- */
+
+  /** Endgueltiges PDF gross zeigen. minimal: nur PDF und Schliessen (z. B. aus der Dublettenwarnung). */
+  async function openPreview(id, minimal = false) {
+    const row = state.invoices.find((i) => i.id === id) || (detail?.id === id ? detail : null);
+    if (!row) return;
+    const project = row.project ?? row.data?.project ?? "";
+    const storno = (row.doc_type ?? row.data?.doc_type) === "storno";
+    const box = document.createElement("div");
+    box.className = "modal-overlay open version-dialog";
+    box.innerHTML = `
+      <div class="modal-box version-box preview-box">
+        <div class="version-head">
+          <h2>${storno ? "Stornorechnung" : "Rechnung"} ${esc(row.number || "")}</h2>
+          ${statusTag({ ...row, doc_type: storno ? "storno" : row.doc_type })}
+          <span class="cell-sub clip">${esc(row.customer_name || "")}${project ? ` · ${esc(project)}` : ""} · ${esc(fmtDate(row.issue_date))} · ${esc(money(row.gross_cents))}</span>
+          <button class="icon-btn" data-close title="Schließen"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="version-pages preview-pages"><i class="fa-solid fa-spinner fa-spin pv-wait"></i></div>
+        <div class="modal-actions">
+          ${!minimal && !storno ? `<button class="btn-primary" data-pv="template"><i class="fa-solid fa-copy"></i> Als Vorlage nutzen</button>` : ""}
+          <button class="btn-secondary" data-pv="pdf"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+          ${!minimal && state.view !== "detail" ? `<button class="btn-secondary" data-pv="detail"><i class="fa-solid fa-circle-info"></i> Details</button>` : ""}
+          <button class="btn-secondary" data-close>Schließen</button>
+        </div>
+      </div>`;
+    document.body.appendChild(box);
+    // Capture-Phase: Escape schliesst nur diese Vorschau, nicht einen Dialog darunter.
+    const onKey = (e) => { if (e.key === "Escape") { e.stopImmediatePropagation(); e.stopPropagation(); close(); } };
+    const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
+    document.addEventListener("keydown", onKey, true);
+    box.addEventListener("click", (ev) => {
+      if (ev.target === box || ev.target.closest("[data-close]")) return close();
+      const b = ev.target.closest("[data-pv]");
+      if (!b) return;
+      if (b.dataset.pv === "pdf") return downloadPdf(row.id, row.number, row.customer_name, project);
+      close();
+      if (b.dataset.pv === "template") return startFromInvoice(row.id);
+      if (b.dataset.pv === "detail") return openDetail(row.id);
+    });
+    const pages = box.querySelector(".version-pages");
+    try {
+      const res = await api("pdf", { id: row.id });
+      if (!box.isConnected) return;
+      await window.RootsUI.renderPdf(window.RootsFacturX.base64ToBytes(res.pdf), pages);
+    } catch (err) {
+      if (box.isConnected) pages.innerHTML = `<p class="cell-sub">${esc(err.message)}</p>`;
+    }
+  }
+
+  /** Neue Rechnung mit allen Angaben einer bestehenden; Nummer, Rechnungs- und Faelligkeitsdatum neu. */
+  async function startFromInvoice(id) {
+    if (state.view === "edit" && !(await leaveEditor())) return;
+    let d;
+    setBusy(true, "Rechnung wird geladen");
+    try {
+      d = detail?.id === id && detail.data ? detail : (await api("get", { id })).invoice;
+    } catch (e) {
+      return toast(e.message, "err");
+    } finally {
+      setBusy(false);
+    }
+    const src = JSON.parse(JSON.stringify(d.data || {}));
+    ["id", "number", "number_manual", "doc_type", "storno_of", "storno_of_number", "storno_of_date"].forEach((k) => delete src[k]);
+    const day = today();
+    const days = Number(src.due_days) || dueDaysOf(state.customers.find((c) => c.id === src.customer_id), {});
+    startEditor({ ...src, id: null, number: null, issue_date: day, due_days: days, due_date: addDays(day, days) });
+    toast(`Vorlage: Rechnung ${d.number}`, "ok");
+    if (annexShas(state.edit).some((sha) => !files.has(sha))) {
+      ensureFiles(state.edit).then(() => { if (state.view === "edit") renderEditor(); }).catch((e) => toast(e.message, "err"));
+    }
+  }
+
+  /* ------------------------------------------------------- Dubletten --- */
+
+  const sameText = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  const linesKey = (inv) => JSON.stringify((inv.lines || []).map((l) => [String(E.lineText(l).name || "").trim().toLowerCase(), l.amount_cents ?? null]));
+
+  /**
+   * Endgueltige Rechnungen mit gleichem Kunden, gleichem Bruttobetrag und gleichem
+   * Leistungszeitraum. Ohne Zeitraum muessen zusaetzlich die Positionen gleich sein.
+   * Stornierte Rechnungen und Stornorechnungen zaehlen nicht.
+   */
+  async function findDuplicates(inv) {
+    try { state.invoices = (await api("list")).invoices || state.invoices; } catch (_) { /* lokale Liste reicht */ }
+    const gross = E.totals(inv).gross;
+    const cands = state.invoices.filter((i) => i.id !== inv.id && i.status === "final" && i.doc_type !== "storno"
+      && sameText(i.customer_name, inv.buyer?.name) && Number(i.gross_cents) === gross).slice(0, 10);
+    const mine = linesKey(inv), hits = [];
+    for (const c of cands) {
+      let o;
+      try { o = (await api("get", { id: c.id })).invoice?.data || {}; } catch (_) { continue; }
+      const noPeriod = !inv.period_start && !inv.period_end;
+      const period = String(o.period_start || "") === String(inv.period_start || "") && String(o.period_end || "") === String(inv.period_end || "");
+      const lines = linesKey(o) === mine;
+      if (!period || (noPeriod && !lines)) continue;
+      const same = ["Kunde", "Betrag"];
+      if (!noPeriod) same.push("Leistungszeitraum");
+      if (inv.project && sameText(o.project, inv.project)) same.push("Projekt");
+      if (lines) same.push("Positionen");
+      if (inv.po && sameText(o.po, inv.po)) same.push("Bestellnummer");
+      hits.push({ row: c, same });
+    }
+    return hits;
+  }
+
+  /** true = weiter erstellen. */
+  async function duplicateGate(inv) {
+    if (inv.doc_type === "storno") return true;
+    setBusy(true, "Bestehende Rechnungen werden verglichen");
+    let dups = [];
+    try { dups = await findDuplicates(inv); } catch (_) { dups = []; } finally { setBusy(false); }
+    if (!dups.length) return true;
+    const body = $("#result-body");
+    const onView = (ev) => {
+      const b = ev.target.closest("[data-dupview]");
+      if (b) { ev.stopPropagation(); openPreview(b.dataset.dupview, true); }
+    };
+    body.addEventListener("click", onView, true);
+    const go = await showDialog({
+      icon: "fa-clone", tone: "bad",
+      title: dups.length === 1 ? "Gleiche Rechnung existiert bereits" : `${dups.length} gleiche Rechnungen existieren bereits`,
+      html: `<div class="dup-list">${dups.map(({ row, same }) => `
+        <div class="dup-row">
+          <div class="dup-main">
+            <b><span class="mono">${esc(row.number)}</span> · ${esc(fmtDate(row.issue_date))} · ${esc(money(row.gross_cents))}</b>
+            <span class="cell-sub">Gleich: ${esc(same.join(", "))}</span>
+          </div>
+          <button class="icon-btn" data-dupview="${esc(row.id)}" title="Ansehen"><i class="fa-regular fa-eye"></i></button>
+        </div>`).join("")}</div>`,
+      actions: [{ label: "Trotzdem erstellen", value: true }, { label: "Zurück zur Rechnung", value: false, primary: true }],
+    });
+    body.removeEventListener("click", onView, true);
+    return go === true;
   }
 
   async function downloadPdf(id, number, customer, project) {
@@ -2868,7 +3009,10 @@
       }
       const btn = e.target.closest("[data-act]");
       const tr = e.target.closest("tr[data-id]");
-      if (!btn && tr) return openDetail(tr.dataset.id);
+      if (!btn && tr) {
+        const r = state.invoices.find((i) => i.id === tr.dataset.id);
+        return r && r.status !== "draft" ? openPreview(r.id) : openDetail(tr.dataset.id);
+      }
       const ctr = e.target.closest("tr[data-cid]");
       if (!btn && ctr) return customerDialog(state.customers.find((c) => c.id === ctr.dataset.cid));
       if (!btn) return;
@@ -2951,6 +3095,8 @@
             return downloadPdf(row.id, row.number, row.customer_name, row.project);
           }
           case "send-mail": return sendInvoice(detail.id);
+          case "big-preview": return openPreview(detail.id);
+          case "use-template": return startFromInvoice(tr ? tr.dataset.id : detail.id);
           case "dl-pdf": return downloadPdf(detail.id, detail.number, detail.customer_name, detail.project ?? detail.data?.project);
           case "dl-xml": return download(new TextEncoder().encode(detail.xml), `${fileBase(detail.number, detail.customer_name, detail.project ?? detail.data?.project, "", detail.data)}_factur-x.xml`, "application/xml");
           case "details": {
