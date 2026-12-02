@@ -1136,7 +1136,7 @@
             </div>` : ""}
             ${(inv.annex.images || []).length ? `<div class="annex-shots">${inv.annex.images.map((im, i, all) => `
               <div class="annex-shot">
-                <div class="shot-thumb">${fileUrl(im.sha) ? `<img src="${fileUrl(im.sha)}" alt="">` : `<span class="spinner"></span>`}</div>
+                <div class="shot-thumb">${fileUrl(im.sha) ? `<img src="${fileUrl(im.sha)}" alt="">` : `<span class="roots-spinner"></span>`}</div>
                 <div class="shot-meta">
                   <span class="shot-src" title="${esc(im.label)}">${esc(im.label)}</span>
                   <input data-path="annex.images.${i}.caption" value="${esc(im.caption || "")}" placeholder="Bildunterschrift">

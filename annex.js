@@ -75,7 +75,7 @@ window.RootsAnnex = (function () {
           <div class="ax-tabs"></div>
           <button class="icon-btn ax-close" title="Schließen"><i class="fa-solid fa-xmark"></i></button>
         </header>
-        <div class="ax-body"><div class="ax-loading"><span class="spinner"></span> Datei wird geöffnet</div></div>
+        <div class="ax-body"><div class="ax-loading"><span class="roots-spinner"></span> Datei wird geöffnet</div></div>
         <footer class="ax-foot">
           <span class="ax-sel"></span>
           <div class="ax-actions">
@@ -119,7 +119,7 @@ window.RootsAnnex = (function () {
       const run = async (btn, fn) => {
         ok.disabled = true; all.disabled = true;
         const prev = btn.innerHTML;
-        btn.innerHTML = `<span class="spinner"></span> Bild wird erzeugt`;
+        btn.innerHTML = `<span class="roots-spinner"></span> Bild wird erzeugt`;
         try {
           const shots = [].concat(await fn());
           done(shots.map((s) => ({ ...s, label: `${file.name} · ${s.label}` })));
