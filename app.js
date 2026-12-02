@@ -1039,6 +1039,7 @@
           <button class="icon-btn hist-btn" id="btn-redo" data-act="redo" title="Wiederholen (⇧⌘Z)"><i class="fa-solid fa-rotate-right"></i></button>
           ${inv.id ? `<button class="icon-btn hist-btn" data-act="journal" title="Verlauf"><i class="fa-solid fa-clock-rotate-left"></i></button>` : ""}
           ${inv.id && !inv.number ? `<button class="btn-danger-ghost" data-act="delete-draft" title="Entwurf löschen"><i class="fa-solid fa-trash-can"></i></button>` : ""}
+          <button class="btn-secondary" data-act="big-draft"><i class="fa-solid fa-expand"></i> Großansicht</button>
           <button class="btn-secondary" data-act="preview"><i class="fa-solid fa-download"></i> Entwurf</button>
           <button class="btn-secondary" data-act="save"><i class="fa-solid fa-floppy-disk"></i> Speichern</button>
           <button class="btn-primary" data-act="finalize" id="btn-finalize"><i class="fa-solid fa-file-circle-check"></i> ${inv.doc_type === "storno" ? "Stornorechnung erstellen" : "Rechnung erstellen"}</button>
@@ -1445,12 +1446,17 @@
     if (!result.ok) return void (await invalidDialog(result.items));
 
     const warns = issues.filter((m) => m.level === "warn");
+    // Grossansicht zeigt genau das PDF aus dem Probelauf
+    const onBig = (ev) => { if (ev.target.closest("[data-bigfinal]")) { ev.stopPropagation(); openDraftPreview(result.fx?.pdf); } };
+    $("#result-body").addEventListener("click", onBig, true);
     const go = await showDialog({
       icon: "fa-file-circle-check", tone: "ok",
       title: `${inv.doc_type === "storno" ? "Stornorechnung" : "Rechnung"} ${preview} erstellen?`,
-      html: `<p>${inv.doc_type === "storno" ? `Rechnung ${esc(inv.storno_of_number)} wird damit storniert. ` : ""}Danach ist sie unveränderlich. Korrekturen nur über Storno.</p>${warns.length ? issueList(warns) : ""}`,
+      html: `<p>${inv.doc_type === "storno" ? `Rechnung ${esc(inv.storno_of_number)} wird damit storniert. ` : ""}Danach ist sie unveränderlich. Korrekturen nur über Storno.</p>${warns.length ? issueList(warns) : ""}
+        <p><button type="button" class="btn-secondary" data-bigfinal><i class="fa-solid fa-expand"></i> Rechnung in Großansicht</button></p>`,
       actions: [{ label: "Abbrechen", value: false }, { label: "Erstellen", value: true, primary: true }],
     });
+    $("#result-body").removeEventListener("click", onBig, true);
     if (!go) return;
 
     // 2. Nummer verbindlich vergeben, endgueltig bauen
@@ -2210,52 +2216,88 @@
 
   /* ------------------------------------------- Grossvorschau und Vorlage --- */
 
-  /** Endgueltiges PDF gross zeigen. minimal: nur PDF und Schliessen (z. B. aus der Dublettenwarnung). */
-  async function openPreview(id, minimal = false) {
-    const row = state.invoices.find((i) => i.id === id) || (detail?.id === id ? detail : null);
-    if (!row) return;
-    const project = row.project ?? row.data?.project ?? "";
-    const storno = (row.doc_type ?? row.data?.doc_type) === "storno";
+  /**
+   * Grosses PDF-Fenster ueber allem. load() liefert die PDF-Bytes,
+   * buttons: [{ key, html }], onButton(key, close).
+   */
+  function bigPdf({ title, tagHtml = "", sub = "", load, buttons = [], onButton }) {
     const box = document.createElement("div");
     box.className = "modal-overlay open version-dialog";
     box.innerHTML = `
       <div class="modal-box version-box preview-box">
         <div class="version-head">
-          <h2>${storno ? "Stornorechnung" : "Rechnung"} ${esc(row.number || "")}</h2>
-          ${statusTag({ ...row, doc_type: storno ? "storno" : row.doc_type })}
-          <span class="cell-sub clip">${esc(row.customer_name || "")}${project ? ` · ${esc(project)}` : ""} · ${esc(fmtDate(row.issue_date))} · ${esc(money(row.gross_cents))}</span>
+          <h2>${esc(title)}</h2>
+          ${tagHtml}
+          <span class="cell-sub clip">${esc(sub)}</span>
           <button class="icon-btn" data-close title="Schließen"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="version-pages preview-pages"><i class="fa-solid fa-spinner fa-spin pv-wait"></i></div>
         <div class="modal-actions">
-          ${!minimal && !storno ? `<button class="btn-primary" data-pv="template"><i class="fa-solid fa-copy"></i> Als Vorlage nutzen</button>` : ""}
-          <button class="btn-secondary" data-pv="pdf"><i class="fa-solid fa-file-pdf"></i> PDF</button>
-          ${!minimal && state.view !== "detail" ? `<button class="btn-secondary" data-pv="detail"><i class="fa-solid fa-circle-info"></i> Details</button>` : ""}
+          ${buttons.map((b) => `<button class="${b.primary ? "btn-primary" : "btn-secondary"}" data-pv="${esc(b.key)}">${b.html}</button>`).join("")}
           <button class="btn-secondary" data-close>Schließen</button>
         </div>
       </div>`;
     document.body.appendChild(box);
-    // Capture-Phase: Escape schliesst nur diese Vorschau, nicht einen Dialog darunter.
+    // Capture-Phase: Escape schliesst nur dieses Fenster, nicht einen Dialog darunter.
     const onKey = (e) => { if (e.key === "Escape") { e.stopImmediatePropagation(); e.stopPropagation(); close(); } };
     const close = () => { box.remove(); document.removeEventListener("keydown", onKey, true); };
     document.addEventListener("keydown", onKey, true);
     box.addEventListener("click", (ev) => {
       if (ev.target === box || ev.target.closest("[data-close]")) return close();
       const b = ev.target.closest("[data-pv]");
-      if (!b) return;
-      if (b.dataset.pv === "pdf") return downloadPdf(row.id, row.number, row.customer_name, project);
-      close();
-      if (b.dataset.pv === "template") return startFromInvoice(row.id);
-      if (b.dataset.pv === "detail") return openDetail(row.id);
+      if (b && onButton) onButton(b.dataset.pv, close);
     });
     const pages = box.querySelector(".version-pages");
-    try {
-      const res = await api("pdf", { id: row.id });
-      if (!box.isConnected) return;
-      await window.RootsUI.renderPdf(window.RootsFacturX.base64ToBytes(res.pdf), pages);
-    } catch (err) {
-      if (box.isConnected) pages.innerHTML = `<p class="cell-sub">${esc(err.message)}</p>`;
-    }
+    (async () => {
+      try {
+        const bytes = await load();
+        if (!box.isConnected) return;
+        await window.RootsUI.renderPdf(bytes, pages);
+      } catch (err) {
+        if (box.isConnected) pages.innerHTML = `<p class="cell-sub">${esc(err.message)}</p>`;
+      }
+    })();
+    return close;
+  }
+
+  /** Endgueltiges PDF gross zeigen. minimal: nur PDF und Schliessen (z. B. aus der Dublettenwarnung). */
+  function openPreview(id, minimal = false) {
+    const row = state.invoices.find((i) => i.id === id) || (detail?.id === id ? detail : null);
+    if (!row) return;
+    const project = row.project ?? row.data?.project ?? "";
+    const storno = (row.doc_type ?? row.data?.doc_type) === "storno";
+    const buttons = [];
+    if (!minimal && !storno) buttons.push({ key: "template", primary: true, html: `<i class="fa-solid fa-copy"></i> Als Vorlage nutzen` });
+    buttons.push({ key: "pdf", html: `<i class="fa-solid fa-file-pdf"></i> PDF` });
+    if (!minimal && state.view !== "detail") buttons.push({ key: "detail", html: `<i class="fa-solid fa-circle-info"></i> Details` });
+    bigPdf({
+      title: `${storno ? "Stornorechnung" : "Rechnung"} ${row.number || ""}`,
+      tagHtml: statusTag({ ...row, doc_type: storno ? "storno" : row.doc_type }),
+      sub: [row.customer_name, project, fmtDate(row.issue_date), money(row.gross_cents)].filter(Boolean).join(" · "),
+      load: async () => window.RootsFacturX.base64ToBytes((await api("pdf", { id: row.id })).pdf),
+      buttons,
+      onButton: (key, close) => {
+        if (key === "pdf") return downloadPdf(row.id, row.number, row.customer_name, project);
+        close();
+        if (key === "template") return startFromInvoice(row.id);
+        if (key === "detail") return openDetail(row.id);
+      },
+    });
+  }
+
+  /** Entwurf gross zeigen; pdf: fertige Bytes (z. B. aus dem Probelauf beim Erstellen). */
+  function openDraftPreview(pdf) {
+    if (!state.edit) return;
+    const inv = normalized(state.edit);
+    bigPdf({
+      title: `${inv.doc_type === "storno" ? "Stornorechnung" : "Rechnung"} ${shownNumber(state.edit) || ""}`,
+      tagHtml: `<span class="tag tag-draft"><i class="fa-regular fa-file-lines"></i> Entwurf</span>`,
+      sub: [inv.buyer?.name, inv.project, fmtDate(inv.issue_date), money(E.totals(inv).gross)].filter(Boolean).join(" · "),
+      load: async () => {
+        if (pdf) return typeof pdf === "string" ? window.RootsFacturX.base64ToBytes(pdf) : pdf;
+        return window.RootsInvoicePdf.render({ ...inv, number: shownNumber(state.edit) }, state.settings.seller || {}, await pdfAssets(), { final: false, preview: true, files: await previewFiles(inv) });
+      },
+    });
   }
 
   /** Neue Rechnung mit allen Angaben einer bestehenden; Nummer, Rechnungs- und Faelligkeitsdatum neu. */
@@ -3146,6 +3188,7 @@
           }
           case "send-mail": return sendInvoice(detail.id);
           case "big-preview": return openPreview(detail.id);
+          case "big-draft": return openDraftPreview();
           case "use-template": return startFromInvoice(tr ? tr.dataset.id : detail.id);
           case "dl-pdf": return downloadPdf(detail.id, detail.number, detail.customer_name, detail.project ?? detail.data?.project);
           case "dl-xml": return download(new TextEncoder().encode(detail.xml), `${fileBase(detail.number, detail.customer_name, detail.project ?? detail.data?.project, "", detail.data)}_factur-x.xml`, "application/xml");
