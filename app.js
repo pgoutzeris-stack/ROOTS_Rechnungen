@@ -1432,6 +1432,8 @@
       return;
     }
 
+    if (!(await contactGate())) return;
+    inv = normalized(state.edit);
     if (!(await duplicateGate(inv))) return;
 
     // 1. Probelauf mit der voraussichtlichen Nummer: Fehler zeigen, bevor eine Nummer vergeben wird
@@ -2279,6 +2281,69 @@
     }
   }
 
+  /* ---------------------------------------------- Namen im Kontakt --- */
+
+  // Safari-Autokorrektur macht aus Namen gern aehnliche Woerter. Vor dem Erstellen
+  // jeden Namen im Feld Kontakt mit den hinterlegten Ansprechpartnern vergleichen.
+  function editDistance(a, b) {
+    const m = a.length, n = b.length;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[n];
+  }
+
+  function knownContacts(inv) {
+    const own = state.customers.find((c) => c.id === inv.customer_id) || state.customers.find((c) => c.name === inv.buyer?.name);
+    const all = state.customers.flatMap((c) => c.data?.contacts || []);
+    return [...new Set([...(own?.data?.contacts || []), ...all])];
+  }
+
+  /** Liefert [{ was, richtig }] fuer Namen, die einem hinterlegten fast, aber nicht genau gleichen. */
+  function contactFixes(inv) {
+    const known = knownContacts(inv);
+    if (!known.length) return [];
+    const parts = String(inv.ordered_by || "").split(/\s*(?:,|;|\/|&|\bund\b)\s*/).map((x) => x.trim()).filter(Boolean);
+    const fixes = [];
+    for (const p of parts) {
+      if (known.includes(p)) continue;
+      let best = null;
+      for (const k of known) {
+        const d = editDistance(p.toLowerCase(), k.toLowerCase());
+        const limit = Math.max(1, Math.min(3, Math.floor(k.length / 5)));
+        if (d <= limit && (!best || d < best.d)) best = { k, d };
+      }
+      if (best) fixes.push({ was: p, richtig: best.k });
+    }
+    return fixes;
+  }
+
+  /** true = weiter erstellen. */
+  async function contactGate() {
+    const fixes = contactFixes(state.edit);
+    if (!fixes.length) return true;
+    const act = await showDialog({
+      icon: "fa-spell-check", tone: "bad",
+      title: fixes.length === 1 ? "Name im Kontakt prüfen" : "Namen im Kontakt prüfen",
+      html: `<div class="dup-list">${fixes.map((f) => `
+        <div class="dup-row"><div class="dup-main"><b>${esc(f.richtig)}</b><span class="cell-sub">Eingetragen: ${esc(f.was)}</span></div></div>`).join("")}</div>`,
+      actions: [{ label: "So lassen", value: "keep" }, { label: "Übernehmen", value: "fix", primary: true }],
+    });
+    if (act === "keep") return true;
+    if (act !== "fix") return false;
+    let v = String(state.edit.ordered_by || "");
+    fixes.forEach((f) => { v = v.split(f.was).join(f.richtig); });
+    state.edit.ordered_by = v;
+    renderEditor();
+    commitHistory();
+    await saveDraft(true);
+    toast("Name korrigiert", "ok");
+    return true;
+  }
+
   /* ------------------------------------------------------- Dubletten --- */
 
   const sameText = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -2568,6 +2633,7 @@
         <label class="field wide"><span class="flabel">Vorlage</span><select name="template_id">${state.templates.map((t) => `<option value="${esc(t.id)}" ${customerTemplate(c)?.id === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label>
         ${f("email", "Rechnungs-E-Mail", d.email)}
         ${f("contact", "Kontakt", d.contact)}
+        <label class="field wide"><span class="flabel">Ansprechpartner (je Zeile ein Name)</span><textarea name="contacts" rows="3">${esc((d.contacts || []).join("\n"))}</textarea></label>
         ${f("due_days", "Zahlungsziel (Tage)", d.due_days, `inputmode="numeric" placeholder="aus Vorlage: ${esc(customerTemplate(c)?.data?.due_days ?? 30)}"`)}
         <div class="field wide"><span class="flabel">Dateiname</span>${patternBuilder("file_pattern", d.file_pattern || "", filePattern(), c?.name || "")}</div>
       </div>`;
@@ -2604,6 +2670,7 @@
     data.display_name = String(data.display_name || "").trim();
     data.due_days = Number(String(data.due_days || "").replace(/\D/g, "")) || "";
     data.file_pattern = String(data.file_pattern || "").trim();
+    data.contacts = [...new Set(String(data.contacts || "").split(/\n/).map((x) => x.trim()).filter(Boolean))];
     if (data.file_pattern && !/\{nummer\}/.test(data.file_pattern)) return toast("Das Namensschema braucht {nummer}", "err");
     const tpl = state.templates.find((t) => t.id === data.template_id);
     data.tax_case = tpl?.data?.tax_case || "";
@@ -3069,7 +3136,7 @@
             const b = state.edit.buyer;
             if (!b.name) return toast("Firma fehlt", "err");
             const existing = state.customers.find((c) => c.id === state.edit.customer_id) || state.customers.find((c) => c.name === b.name);
-            await api("customer_save", { id: existing?.id || null, name: b.name, data: { logo: state.edit.buyer_logo ?? existing?.data?.logo ?? "", display_name: existing?.data?.display_name || "", street: b.street, street2: b.street2, zip: b.zip, city: b.city, country: b.country, vat_id: b.vat_id, vat_print: b.vat_print || existing?.data?.vat_print || "", hide_country: b.hide_country ?? !!existing?.data?.hide_country, email: b.email, template_id: state.edit.template || existing?.data?.template_id || "", tax_case: state.edit.tax_case, lang: state.edit.lang, contact: state.edit.ordered_by, due_days: existing?.data?.due_days || "", file_pattern: existing?.data?.file_pattern || "" } });
+            await api("customer_save", { id: existing?.id || null, name: b.name, data: { logo: state.edit.buyer_logo ?? existing?.data?.logo ?? "", display_name: existing?.data?.display_name || "", street: b.street, street2: b.street2, zip: b.zip, city: b.city, country: b.country, vat_id: b.vat_id, vat_print: b.vat_print || existing?.data?.vat_print || "", hide_country: b.hide_country ?? !!existing?.data?.hide_country, email: b.email, template_id: state.edit.template || existing?.data?.template_id || "", tax_case: state.edit.tax_case, lang: state.edit.lang, contact: state.edit.ordered_by, due_days: existing?.data?.due_days || "", file_pattern: existing?.data?.file_pattern || "", contacts: existing?.data?.contacts || [] } });
             state.customers = (await api("customers")).customers || [];
             return toast("Kunde gespeichert");
           }
