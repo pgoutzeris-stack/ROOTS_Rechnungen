@@ -34,7 +34,7 @@
   /* --------------------------------------------------------------- Broker --- */
 
   /** Lesende Anfragen duerfen bei Netz- oder Zeitfehlern wiederholt werden. */
-  const SAFE_OPS = new Set(["context", "list", "get", "pdf", "customers", "templates", "sequences", "file_get", "journal", "journal_all", "journal_entry", "verify"]);
+  const SAFE_OPS = new Set(["context", "list", "get", "pdf", "customers", "templates", "sequences", "file_get", "journal", "journal_all", "journal_entry", "verify", "editing", "edit_touch", "edit_release"]);
   const TRANSIENT = /Failed to fetch|NetworkError|timeout|Zeitüberschreitung|Zeitlimit|zu lange gedauert|nicht angekommen|nicht erreichbar|nicht verfügbar|abgelaufen|Load failed|fetch failed|504|503|502|500/i;
   const STALE = /veraltet|Identit|Nicht angemeldet|Benutzerbindung|JWT/i;
 
@@ -770,6 +770,8 @@
     if (state.view === "edit") renderEditor();
     if (state.view === "detail") renderDetail();
     renderVatBanner();
+    syncLock();
+    if (state.view === "list" && state.user && Date.now() - lastEditingFetch > 5000) refreshEditing();
   }
 
   function renderVatBanner() {
@@ -853,7 +855,7 @@
         <td><div class="cell-main clip" title="${esc(i.customer_name || "")}">${esc(i.customer_name || "")}</div><div class="cell-sub clip" title="${esc(i.project || "")}">${esc(i.project || "") || "&nbsp;"}</div></td>
         <td><div class="clip" title="${esc(E.TAX_CASES[i.tax_case]?.label || "")}">${esc(E.TAX_CASES[i.tax_case]?.label || "")}</div></td>
         <td class="num">${esc(money(i.gross_cents))}</td>
-        <td>${statusTag(i)}</td>
+        <td>${editingTag(i) || statusTag(i)}</td>
         <td class="row-actions">
           ${i.status !== "draft" && i.doc_type !== "storno" ? `<button class="icon-btn" data-act="use-template" title="Als Vorlage nutzen"><i class="fa-solid fa-copy"></i></button>` : ""}
           ${i.status !== "draft" ? `<button class="icon-btn" data-act="pdf" title="PDF (Factur-X)"><i class="fa-solid fa-file-pdf"></i></button>` : ""}
@@ -1346,6 +1348,7 @@
       },
     });
     state.edit.id = res.id;
+    syncLock();
     const idx = state.invoices.findIndex((i) => i.id === res.id);
     const listRow = { id: res.id, number: inv.number, status: "draft", customer_name: inv.buyer.name, issue_date: inv.issue_date, tax_case: inv.tax_case, gross_cents: t.gross, project: inv.project, doc_type: inv.doc_type };
     if (idx >= 0) state.invoices[idx] = { ...state.invoices[idx], ...listRow };
@@ -2047,6 +2050,8 @@
   let detail = null;
 
   async function openDetail(id) {
+    const known = state.invoices.find((i) => i.id === id);
+    if (known?.status === "draft" && !(await claimDraft(id))) return;
     setBusy(true, "Rechnung wird geladen");
     try {
       detail = (await api("get", { id })).invoice;
@@ -2114,6 +2119,92 @@
         </aside>
       </div>`;
   }
+
+  /* ------------------------------------------ Wer bearbeitet gerade --- */
+
+  // Offener Entwurf meldet sich alle 30 s (rg_editing, gilt 90 s). Andere muessen das Oeffnen bestaetigen.
+  const EDIT_BEAT = 30000;
+  const editLock = { id: null, timer: null, lostTo: null };
+  let editingOthers = new Map();
+  let lastEditingFetch = 0;
+  const myMail = () => String(state.user?.email || "").toLowerCase();
+  const ago = (iso) => {
+    const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    return s < 60 ? "gerade eben" : `vor ${Math.round(s / 60)} Min.`;
+  };
+
+  async function refreshEditing() {
+    lastEditingFetch = Date.now();
+    try {
+      const rows = (await api("editing")).editing || [];
+      editingOthers = new Map(rows.filter((r) => String(r.email).toLowerCase() !== myMail()).map((r) => [r.invoice_id, r]));
+    } catch (_) { return; }
+    if (state.view === "list") renderList();
+  }
+
+  function editingTag(inv) {
+    const e = inv.status === "draft" && editingOthers.get(inv.id);
+    return e ? `<span class="tag tag-busy" title="${esc(e.email)} · ${esc(ago(e.at))}"><i class="fa-solid fa-user-pen"></i> In Bearbeitung · ${esc(who(e.email))}</span>` : "";
+  }
+
+  /** Vor dem Oeffnen eines Entwurfs: haelt ihn jemand anderes, erst nach Bestaetigung. */
+  async function claimDraft(id) {
+    let h;
+    try { h = (await api("edit_touch", { id })).holder; } catch (_) { return true; }
+    if (!h || h.is_me) return true;
+    const go = await showDialog({
+      icon: "fa-user-pen", tone: "bad",
+      title: "Entwurf wird gerade bearbeitet",
+      html: `<p><b>${esc(h.email)}</b> arbeitet an diesem Entwurf, zuletzt aktiv ${esc(ago(h.at))}.</p><p class="cell-sub">Gleichzeitiges Bearbeiten überschreibt Änderungen</p>`,
+      actions: [{ label: "Trotzdem öffnen", value: true }, { label: "Abbrechen", value: false, primary: true }],
+    });
+    if (go !== true) return false;
+    try { await api("edit_touch", { id, take: true }); } catch (_) { /* Herzschlag holt es nach */ }
+    return true;
+  }
+
+  function syncLock() {
+    const want = state.view === "edit" && state.edit?.id ? state.edit.id : null;
+    if (want === editLock.id) return;
+    if (editLock.id) api("edit_release", { id: editLock.id }).catch(() => {});
+    clearInterval(editLock.timer);
+    editLock.timer = null;
+    editLock.id = want;
+    editLock.lostTo = null;
+    if (want) { beat(); editLock.timer = setInterval(beat, EDIT_BEAT); }
+  }
+
+  async function beat() {
+    const id = editLock.id;
+    if (!id) return;
+    if (!(state.view === "edit" && state.edit?.id === id)) return syncLock();
+    let h;
+    try { h = (await api("edit_touch", { id })).holder; } catch (_) { return; }
+    if (editLock.id !== id || !h || h.is_me || editLock.lostTo === h.email) return;
+    editLock.lostTo = h.email;
+    clearTimeout(autosaveTimer);
+    const act = await showDialog({
+      icon: "fa-user-pen", tone: "bad",
+      title: "Entwurf von anderem Nutzer geöffnet",
+      html: `<p><b>${esc(h.email)}</b> bearbeitet diesen Entwurf jetzt.</p>`,
+      actions: [{ label: "Weiter bearbeiten", value: "take" }, { label: "Zur Liste", value: "list", primary: true }],
+    });
+    if (editLock.id !== id) return;
+    if (act === "take") {
+      await api("edit_touch", { id, take: true }).catch(() => {});
+      editLock.lostTo = null;
+      return;
+    }
+    // Ohne Speichern verlassen, sonst ueberschreibt der letzte Stand die Arbeit des anderen.
+    editLock.id = null;
+    clearInterval(editLock.timer);
+    state.edit = null;
+    state.view = "list";
+    await refresh();
+  }
+
+  window.addEventListener("pagehide", () => { if (editLock.id) api("edit_release", { id: editLock.id }).catch(() => {}); });
+  setInterval(() => { if (state.view === "list" && state.user) refreshEditing(); }, EDIT_BEAT);
 
   /* ------------------------------------------- Grossvorschau und Vorlage --- */
 
